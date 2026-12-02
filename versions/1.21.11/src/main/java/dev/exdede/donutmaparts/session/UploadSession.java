@@ -106,12 +106,13 @@ public final class UploadSession {
             .exceptionally(e -> {
                 if (e instanceof BackendClient.DeviceMismatch || e.getCause() instanceof BackendClient.DeviceMismatch) {
                     DebugLog.security("handshake refused: account registered to a different device");
-                    if (!deviceNoticeShown) {
-                        deviceNoticeShown = true;
-                        mc.execute(() -> {
-                            if (mc.player != null) mc.player.sendMessage(Text.literal(DEVICE_NOTICE), false);
-                        });
-                    }
+                    mc.execute(() -> {
+                        // Flag set only once the line is really shown, on the client thread.
+                        if (mc.player != null && !deviceNoticeShown) {
+                            deviceNoticeShown = true;
+                            mc.player.sendMessage(Text.literal(DEVICE_NOTICE), false);
+                        }
+                    });
                     return null;
                 }
                 DebugLog.http("handshake/status failed: " + e.getMessage());
