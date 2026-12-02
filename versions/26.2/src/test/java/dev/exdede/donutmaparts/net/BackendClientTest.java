@@ -76,6 +76,19 @@ class BackendClientTest {
     }
 
     @Test
+    void proofServerIdMatchesTheBackend() {
+        // Same vector as backend/test/handshake.test.ts.
+        assertEquals("d7ef61ff5317c6092d9023593c1a2cfcfa710d22", BackendClient.proofServerId("c".repeat(40)));
+    }
+
+    @Test
+    void malformedChallengeIsRefused() {
+        respondWith("/api/mod/handshake/challenge", "{\"challenge\":\"not-hex\"}");
+        BackendClient client = new BackendClient(baseUrl);
+        assertThrows(ExecutionException.class, () -> client.challenge().get());
+    }
+
+    @Test
     void handshake403IsADeviceMismatch() {
         server.createContext("/api/mod/handshake", ex -> {
             ex.getRequestBody().readAllBytes();

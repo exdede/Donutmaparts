@@ -125,14 +125,14 @@ public final class UploadSession {
 
     /**
      * The same Mojang call the game makes when it logs in to any server, with
-     * the backend's challenge as the server id. The login token goes only to
+     * a hash of the backend's challenge as the server id. The login token goes only to
      * Mojang, never to the wall. Fails on offline accounts or when Mojang is
      * down, and the handshake then falls back to the device rule.
      */
     private static boolean proveSession(MinecraftClient mc, String challenge) {
         try {
             mc.getApiServices().sessionService().joinServer(
-                mc.getSession().getUuidOrNull(), mc.getSession().getAccessToken(), challenge);
+                mc.getSession().getUuidOrNull(), mc.getSession().getAccessToken(), BackendClient.proofServerId(challenge));
             return true;
         } catch (Exception e) {
             DebugLog.security("Mojang session proof failed: " + e.getMessage());

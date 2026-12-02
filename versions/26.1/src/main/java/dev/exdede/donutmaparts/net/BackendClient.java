@@ -10,9 +10,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -50,7 +53,27 @@ public class BackendClient {
             .timeout(Duration.ofSeconds(15))
             .POST(HttpRequest.BodyPublishers.noBody())
             .build();
-        return send(req).thenApply(json -> json.get("challenge").getAsString());
+        return send(req).thenApply(json -> {
+            String challenge = json.get("challenge").getAsString();
+            if (!challenge.matches("[0-9a-f]{40}")) throw new IllegalStateException("malformed challenge");
+            return challenge;
+        });
+    }
+
+    /**
+     * The server id the game joins for a challenge: a hash of it under our own
+     * label, never the challenge itself. A backend that could pick the exact
+     * server id could hand out a real server's login hash and log in there as
+     * the player. The backend computes the same value for Mojang's hasJoined.
+     */
+    public static String proofServerId(String challenge) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-1")
+                .digest(("donutmaparts-proof:" + challenge).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** mojangChallenge is null when the session proof was not made. */
