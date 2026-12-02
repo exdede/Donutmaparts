@@ -7,8 +7,7 @@ plugins {
     id 'java'
 }
 
-// Jar name carries the Minecraft version so the three builds do not collide
-// when uploaded to the same CurseForge and Modrinth release.
+// Jar name carries the Minecraft version so the four builds do not collide.
 version = "${project.mod_version}+${project.minecraft_version}"
 group = project.maven_group
 

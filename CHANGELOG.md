@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+### Map preview
+
+- Wall pictures show up faster. The mod connects to the wall as soon as you
+  open a chest or the auction house, and starts loading a picture the moment
+  you hover a map instead of after a short wait.
+- A map a moderator hid from the wall now says "Hidden by moderator" under
+  its picture.
+
+### Uploads
+
+- Moving to a new PC no longer locks your account for 3 days. The mod asks
+  Mojang to confirm the account is yours, the same check every server does
+  when you log in, and the account moves to the new PC right away. Your
+  login token only goes to Mojang, never to the wall.
+- If the account is still registered to another PC, the chat now says so
+  and tells you it moves here once the old PC has been idle for 3 days.
+  Before, uploads just stopped without a word.
+
 ## 0.5.0
 
 ### Tracking groups
