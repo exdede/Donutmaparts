@@ -23,6 +23,13 @@ import java.util.concurrent.CompletableFuture;
 public class BackendClient {
     public record ItemResult(int mapId, String status) {}
 
+    /** The handshake was refused because another device holds this account (HTTP 403). */
+    public static final class DeviceMismatch extends RuntimeException {
+        public DeviceMismatch() {
+            super("account registered to a different device", null, false, false);
+        }
+    }
+
     private final String baseUrl;
     private final HttpClient http;
 
@@ -33,18 +40,38 @@ public class BackendClient {
             .build();
     }
 
-    public CompletableFuture<String> handshake(String minecraftUuid, String ign, String hwidHash, String modVersion) {
+    /**
+     * A single-use server id for the Mojang session proof: the game joins it
+     * with Mojang, and the backend asks Mojang who did. Fails on a backend
+     * that predates the proof, and the caller then handshakes without one.
+     */
+    public CompletableFuture<String> challenge() {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/handshake/challenge"))
+            .timeout(Duration.ofSeconds(15))
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build();
+        return send(req).thenApply(json -> json.get("challenge").getAsString());
+    }
+
+    /** mojangChallenge is null when the session proof was not made. */
+    public CompletableFuture<String> handshake(String minecraftUuid, String ign, String hwidHash, String modVersion,
+                                               String mojangChallenge) {
         JsonObject body = new JsonObject();
         body.addProperty("minecraft_uuid", minecraftUuid);
         body.addProperty("ign", ign);
         body.addProperty("hwid_hash", hwidHash);
         body.addProperty("mod_version", modVersion);
+        if (mojangChallenge != null) body.addProperty("mojang_challenge", mojangChallenge);
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/handshake"))
             .timeout(Duration.ofSeconds(15))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build();
-        return send(req).thenApply(json -> json.get("api_token").getAsString());
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            .thenApply(resp -> {
+                if (resp.statusCode() == 403) throw new DeviceMismatch();
+                return json(req, resp).get("api_token").getAsString();
+            });
     }
 
     public CompletableFuture<Boolean> status(String apiToken, String modVersion) {
@@ -134,12 +161,13 @@ public class BackendClient {
     }
 
     private CompletableFuture<JsonObject> send(HttpRequest req) {
-        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
-            .thenApply(resp -> {
-                if (resp.statusCode() != 200) {
-                    throw new IllegalStateException("HTTP " + resp.statusCode() + " from " + req.uri().getPath());
-                }
-                return JsonParser.parseString(resp.body()).getAsJsonObject();
-            });
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(resp -> json(req, resp));
+    }
+
+    private static JsonObject json(HttpRequest req, HttpResponse<String> resp) {
+        if (resp.statusCode() != 200) {
+            throw new IllegalStateException("HTTP " + resp.statusCode() + " from " + req.uri().getPath());
+        }
+        return JsonParser.parseString(resp.body()).getAsJsonObject();
     }
 }

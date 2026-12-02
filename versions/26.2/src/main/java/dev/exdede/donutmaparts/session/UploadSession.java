@@ -25,6 +25,8 @@ public final class UploadSession {
     private volatile String apiToken;
     private volatile BackendClient client;
     private volatile boolean onDonutSmp;
+    // Once per game launch: every server switch handshakes again.
+    private volatile boolean deviceNoticeShown;
 
     private UploadSession() {}
 
@@ -73,7 +75,14 @@ public final class UploadSession {
         BackendClient bc = new BackendClient(Configs.General.BACKEND_URL);
         this.client = bc;
         String version = modVersion();
-        bc.handshake(uuid.toString(), ign, hwid, version)
+        bc.challenge()
+            // Async: joinServer is a blocking call to Mojang and must stay off the game thread.
+            .thenApplyAsync(challenge -> proveSession(mc, challenge) ? challenge : null)
+            .exceptionally(e -> {
+                DebugLog.http("no session challenge, handshaking without proof: " + e.getMessage());
+                return null;
+            })
+            .thenCompose(challenge -> bc.handshake(uuid.toString(), ign, hwid, version, challenge))
             .thenCompose(token -> {
                 this.apiToken = token;
                 DebugLog.http("handshake ok");
@@ -95,10 +104,40 @@ public final class UploadSession {
                 }
             })
             .exceptionally(e -> {
+                if (e instanceof BackendClient.DeviceMismatch || e.getCause() instanceof BackendClient.DeviceMismatch) {
+                    DebugLog.security("handshake refused: account registered to a different device");
+                    if (!deviceNoticeShown) {
+                        deviceNoticeShown = true;
+                        mc.execute(() -> {
+                            if (mc.player != null) mc.player.sendSystemMessage(Component.literal(DEVICE_NOTICE));
+                        });
+                    }
+                    return null;
+                }
                 DebugLog.http("handshake/status failed: " + e.getMessage());
                 // Leave session inactive, uploads simply do not happen.
                 return null;
             });
+    }
+
+    private static final String DEVICE_NOTICE = "DonutMaparts: this account is registered to another PC, "
+        + "so map uploads are paused here. It moves to this PC once the old one has been idle for 3 days.";
+
+    /**
+     * The same Mojang call the game makes when it logs in to any server, with
+     * the backend's challenge as the server id. The login token goes only to
+     * Mojang, never to the wall. Fails on offline accounts or when Mojang is
+     * down, and the handshake then falls back to the device rule.
+     */
+    private static boolean proveSession(Minecraft mc, String challenge) {
+        try {
+            mc.services().sessionService().joinServer(
+                mc.getUser().getProfileId(), mc.getUser().getAccessToken(), challenge);
+            return true;
+        } catch (Exception e) {
+            DebugLog.security("Mojang session proof failed: " + e.getMessage());
+            return false;
+        }
     }
 
     public void onLeave() {

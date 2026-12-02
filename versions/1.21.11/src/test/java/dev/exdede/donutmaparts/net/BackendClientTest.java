@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,7 +52,7 @@ class BackendClientTest {
         respondWith("/api/mod/handshake", "{\"api_token\":\"" + "a".repeat(64) + "\"}");
         BackendClient client = new BackendClient(baseUrl);
         String token = client.handshake(
-            "11111111-2222-3333-4444-555555555555", "ExDeDe", "b".repeat(64), "0.1.0").get();
+            "11111111-2222-3333-4444-555555555555", "ExDeDe", "b".repeat(64), "0.1.0", null).get();
         assertEquals("a".repeat(64), token);
         JsonObject body = lastBody.get();
         assertEquals("11111111-2222-3333-4444-555555555555", body.get("minecraft_uuid").getAsString());
@@ -59,6 +60,32 @@ class BackendClientTest {
         assertEquals("b".repeat(64), body.get("hwid_hash").getAsString());
         assertEquals("0.1.0", body.get("mod_version").getAsString());
         assertFalse(body.has("hash"), "must never send a client-side hash");
+        assertFalse(body.has("mojang_challenge"), "no proof made, no challenge sent");
+    }
+
+    @Test
+    void challengeThenHandshakeSendsTheChallengeBack() throws Exception {
+        String challenge = "c".repeat(40);
+        respondWith("/api/mod/handshake/challenge", "{\"challenge\":\"" + challenge + "\"}");
+        respondWith("/api/mod/handshake", "{\"api_token\":\"" + "a".repeat(64) + "\"}");
+        BackendClient client = new BackendClient(baseUrl);
+        String got = client.challenge().get();
+        assertEquals(challenge, got);
+        client.handshake("11111111-2222-3333-4444-555555555555", "ExDeDe", "b".repeat(64), "0.1.0", got).get();
+        assertEquals(challenge, lastBody.get().get("mojang_challenge").getAsString());
+    }
+
+    @Test
+    void handshake403IsADeviceMismatch() {
+        server.createContext("/api/mod/handshake", ex -> {
+            ex.getRequestBody().readAllBytes();
+            ex.sendResponseHeaders(403, -1);
+            ex.close();
+        });
+        BackendClient client = new BackendClient(baseUrl);
+        ExecutionException e = assertThrows(ExecutionException.class, () -> client.handshake(
+            "11111111-2222-3333-4444-555555555555", "ExDeDe", "b".repeat(64), "0.1.0", null).get());
+        assertInstanceOf(BackendClient.DeviceMismatch.class, e.getCause());
     }
 
     @Test
