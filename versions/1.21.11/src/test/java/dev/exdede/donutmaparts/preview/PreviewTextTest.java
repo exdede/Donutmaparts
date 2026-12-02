@@ -27,10 +27,12 @@ class PreviewTextTest {
 
     @Test
     void creditOnlyForWallPictures() {
-        assertEquals("via exdede.xyz/maparts", PreviewText.credit(Source.WALL, true));
-        assertNull(PreviewText.credit(Source.WALL, false));
-        assertNull(PreviewText.credit(Source.LOCAL, true));
-        assertNull(PreviewText.credit(Source.LOADING, true));
+        assertEquals("via exdede.xyz/maparts", PreviewText.credit(Source.WALL, true, false));
+        assertNull(PreviewText.credit(Source.WALL, false, false));
+        assertNull(PreviewText.credit(Source.LOCAL, true, false));
+        assertNull(PreviewText.credit(Source.LOADING, true, false));
+        assertEquals("Hidden by moderator", PreviewText.credit(Source.WALL, false, true));
+        assertEquals("Hidden by moderator", PreviewText.credit(Source.WALL, true, true));
     }
 
     @Test

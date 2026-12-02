@@ -38,8 +38,21 @@ class RemotePreviewClientTest {
     void fetchesThePngInOneRequest() throws Exception {
         byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
         respond("/api/mod/map-preview/5655060", 200, png);
-        Optional<byte[]> result = new RemotePreviewClient(baseUrl + "/").fetchPng(5655060).get();
-        assertArrayEquals(png, result.orElseThrow());
+        Optional<RemotePreviewClient.Picture> result = new RemotePreviewClient(baseUrl + "/").fetchPng(5655060).get();
+        assertArrayEquals(png, result.orElseThrow().png());
+        assertFalse(result.orElseThrow().hidden());
+    }
+
+    @Test
+    void hiddenHeaderMarksAModeratorHiddenPicture() throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
+        server.createContext("/api/mod/map-preview/77", ex -> {
+            ex.getResponseHeaders().set("x-map-hidden", "junk");
+            ex.sendResponseHeaders(200, png.length);
+            ex.getResponseBody().write(png);
+            ex.close();
+        });
+        assertTrue(new RemotePreviewClient(baseUrl).fetchPng(77).get().orElseThrow().hidden());
     }
 
     @Test

@@ -78,7 +78,9 @@ public final class MapPreviewRenderer {
         String label = PreviewText.label(
             (PreviewOptions.Label) Configs.Preview.LABEL.getOptionListValue(), mapId.id(), source);
         if (label != null) lines.add(label);
-        String credit = PreviewText.credit(source, Configs.Preview.WALL_CREDIT.getBooleanValue());
+        MapPreviewTextures.PreviewTexture tex =
+            source == PreviewText.Source.WALL ? MapPreviewTextures.INSTANCE.texture(mapId.id()) : null;
+        String credit = PreviewText.credit(source, Configs.Preview.WALL_CREDIT.getBooleanValue(), tex != null && tex.hidden());
         if (credit != null) lines.add(credit);
         return layout(mc, mapId, source, state, pictureSize, padding, lines);
     }

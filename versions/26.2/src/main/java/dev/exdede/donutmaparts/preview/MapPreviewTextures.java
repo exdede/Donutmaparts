@@ -17,7 +17,7 @@ import net.minecraft.resources.Identifier;
 public final class MapPreviewTextures {
     public static final MapPreviewTextures INSTANCE = new MapPreviewTextures();
 
-    public record PreviewTexture(Identifier id, int width, int height) {}
+    public record PreviewTexture(Identifier id, int width, int height, boolean hidden) {}
 
     private static final long MISSING_RETRY_MILLIS = 30L * 60L * 1000L;
     private static final long FAILED_RETRY_MILLIS = 15L * 1000L;
@@ -79,13 +79,14 @@ public final class MapPreviewTextures {
             }
             NativeImage image;
             try {
-                image = NativeImage.read(png.get());
+                image = NativeImage.read(png.get().png());
             } catch (IOException | RuntimeException e) {
                 DebugLog.http("preview: map " + mapId + " returned an unreadable image");
                 mc.execute(() -> this.cache.missing(mapId, generation, System.currentTimeMillis()));
                 return;
             }
-            mc.execute(() -> register(mc, mapId, generation, image));
+            boolean hidden = png.get().hidden();
+            mc.execute(() -> register(mc, mapId, generation, image, hidden));
         });
     }
 
@@ -94,14 +95,14 @@ public final class MapPreviewTextures {
         return this.client;
     }
 
-    private void register(Minecraft mc, int mapId, long generation, NativeImage image) {
+    private void register(Minecraft mc, int mapId, long generation, NativeImage image, boolean hidden) {
         try {
             Identifier id = Identifier.fromNamespaceAndPath(DonutMapartsMod.MOD_ID, "map_preview/" + mapId + "_" + (this.nextTextureIndex++));
             int width = image.getWidth();
             int height = image.getHeight();
             mc.getTextureManager().register(id,
                 new DynamicTexture(() -> "donutmaparts map preview " + mapId, image));
-            this.cache.complete(mapId, generation, new PreviewTexture(id, width, height));
+            this.cache.complete(mapId, generation, new PreviewTexture(id, width, height, hidden));
         } catch (RuntimeException e) {
             image.close();
             DonutMapartsMod.LOGGER.warn("Failed to register map preview texture for map {}", mapId, e);

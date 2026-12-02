@@ -42,14 +42,17 @@ public class RemotePreviewClient {
             .build();
     }
 
+    /** The wall's picture; hidden when a moderator hid the art as junk (the picture is stamped to say so). */
+    public record Picture(byte[] png, boolean hidden) {}
+
     /**
-     * Completes with the PNG bytes, or empty when the wall has no showable
+     * Completes with the picture, or empty when the wall has no showable
      * picture for this map. Completes exceptionally on transport errors,
      * server errors and rate limiting, so the caller can tell "not on the
      * wall" (remember for a long time) from "try again later". A map the
      * wall took down completes exceptionally with RemovedFromWall.
      */
-    public CompletableFuture<Optional<byte[]>> fetchPng(int mapId) {
+    public CompletableFuture<Optional<Picture>> fetchPng(int mapId) {
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/map-preview/" + Integer.toUnsignedString(mapId)))
             .timeout(Duration.ofSeconds(10))
             .GET()
@@ -61,7 +64,8 @@ public class RemotePreviewClient {
                 if (resp.statusCode() / 100 != 2) {
                     return CompletableFuture.failedFuture(new IllegalStateException("map preview HTTP " + resp.statusCode()));
                 }
-                return CompletableFuture.completedFuture(Optional.of(resp.body()));
+                boolean hidden = resp.headers().firstValue("x-map-hidden").isPresent();
+                return CompletableFuture.completedFuture(Optional.of(new Picture(resp.body(), hidden)));
             });
     }
 
