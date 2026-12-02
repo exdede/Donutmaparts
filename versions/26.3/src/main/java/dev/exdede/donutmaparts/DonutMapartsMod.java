@@ -5,6 +5,7 @@ import dev.exdede.donutmaparts.capture.MapCaptureTracker;
 import dev.exdede.donutmaparts.config.Configs;
 import dev.exdede.donutmaparts.config.gui.GuiConfig;
 import dev.exdede.donutmaparts.debug.DebugLog;
+import dev.exdede.donutmaparts.preview.MapPreviewGate;
 import dev.exdede.donutmaparts.preview.MapPreviewRenderer;
 import dev.exdede.donutmaparts.preview.MapPreviewTextures;
 import dev.exdede.donutmaparts.preview.MapPreviewTooltipComponent;
@@ -107,6 +108,7 @@ public class DonutMapartsMod implements ClientModInitializer {
                     client.player.sendOverlayMessage(Component.literal("Map preview " + (on ? "on" : "off")));
                 }
             }
+            if (MapPreviewGate.containerJustOpened(client)) MapPreviewTextures.INSTANCE.warm();
             if (MapTracker.INSTANCE != null) {
                 MapTracker.INSTANCE.tickScreen(client);
             }

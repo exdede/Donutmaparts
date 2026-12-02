@@ -54,16 +54,21 @@ public final class MapPreviewRenderer {
             source = PreviewText.Source.LOCAL;
         } else if (!MapPreviewGate.remoteAllowed(mc)) {
             source = PreviewText.Source.NONE;
-        } else if (!FALLBACK_DELAY.ready(mapId.id(), System.currentTimeMillis(),
-                Configs.Preview.REMOTE_DELAY_MILLIS.getIntegerValue())) {
-            source = PreviewText.Source.LOADING;
         } else {
-            source = switch (MapPreviewTextures.INSTANCE.request(mapId.id())) {
-                case READY -> PreviewText.Source.WALL;
-                case LOADING -> PreviewText.Source.LOADING;
-                case REMOVED -> PreviewText.Source.REMOVED;
-                default -> PreviewText.Source.NONE;
-            };
+            // Fetch during the wait for the server's map packet; the delay only decides when to show the wall picture.
+            RemotePreviewCache.Status status = MapPreviewTextures.INSTANCE.request(mapId.id());
+            if (!FALLBACK_DELAY.ready(mapId.id(), System.currentTimeMillis(),
+                    Configs.Preview.REMOTE_DELAY_MILLIS.getIntegerValue())) {
+                source = PreviewText.Source.LOADING;
+            } else {
+                source = switch (status) {
+                    case READY -> PreviewText.Source.WALL;
+                    // ABSENT here means every fetch slot is busy; it starts on a later frame.
+                    case LOADING, ABSENT -> PreviewText.Source.LOADING;
+                    case REMOVED -> PreviewText.Source.REMOVED;
+                    default -> PreviewText.Source.NONE;
+                };
+            }
         }
         if (PreviewText.placeholder(source) != null && !Configs.Preview.SHOW_PLACEHOLDER.getBooleanValue()) {
             return null;

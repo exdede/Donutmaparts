@@ -65,6 +65,19 @@ public class RemotePreviewClient {
             });
     }
 
+    /**
+     * Opens the HTTPS connection ahead of the first hover, so the JVM's TLS
+     * setup and the handshake happen while the player moves the mouse. nginx
+     * answers /robots.txt itself; the response is thrown away.
+     */
+    public void warm() {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/robots.txt"))
+            .timeout(Duration.ofSeconds(5))
+            .method("HEAD", HttpRequest.BodyPublishers.noBody())
+            .build();
+        http.sendAsync(req, HttpResponse.BodyHandlers.discarding());
+    }
+
     /** One wall art and the pasted map ids that show it now. */
     public record ArtGroup(int imageId, List<Integer> ids) {}
 

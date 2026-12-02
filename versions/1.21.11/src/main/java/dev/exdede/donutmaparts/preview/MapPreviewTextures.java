@@ -21,11 +21,14 @@ public final class MapPreviewTextures {
 
     private static final long MISSING_RETRY_MILLIS = 30L * 60L * 1000L;
     private static final long FAILED_RETRY_MILLIS = 15L * 1000L;
+    // Java's HttpClient closes a connection idle for 30 s, so warming more often buys nothing.
+    private static final long WARM_EVERY_MILLIS = 25L * 1000L;
 
     private final RemotePreviewCache<PreviewTexture> cache =
         new RemotePreviewCache<>(128, 6, MISSING_RETRY_MILLIS, FAILED_RETRY_MILLIS, MapPreviewTextures::destroy);
     private RemotePreviewClient client;
     private int nextTextureIndex;
+    private long warmedAtMillis;
 
     private MapPreviewTextures() {}
 
@@ -41,15 +44,23 @@ public final class MapPreviewTextures {
         return this.cache.status(mapId, now);
     }
 
+    /** Opens the connection to the wall early; called when a container screen opens. */
+    public void warm() {
+        long now = System.currentTimeMillis();
+        if (now - this.warmedAtMillis < WARM_EVERY_MILLIS) return;
+        this.warmedAtMillis = now;
+        DebugLog.http("preview: warming the wall connection");
+        client().warm();
+    }
+
     public void clear() {
         this.cache.clear();
     }
 
     private void startFetch(int mapId, long generation) {
-        if (this.client == null) this.client = new RemotePreviewClient(Configs.General.BACKEND_URL);
         MinecraftClient mc = MinecraftClient.getInstance();
         DebugLog.http("preview: fetching map " + mapId + " from the wall");
-        this.client.fetchPng(mapId).whenComplete((png, error) -> {
+        client().fetchPng(mapId).whenComplete((png, error) -> {
             if (error instanceof RemotePreviewClient.RemovedFromWall
                     || (error != null && error.getCause() instanceof RemotePreviewClient.RemovedFromWall)) {
                 DebugLog.http("preview: map " + mapId + " was removed from the wall");
@@ -76,6 +87,11 @@ public final class MapPreviewTextures {
             }
             mc.execute(() -> register(mc, mapId, generation, image));
         });
+    }
+
+    private RemotePreviewClient client() {
+        if (this.client == null) this.client = new RemotePreviewClient(Configs.General.BACKEND_URL);
+        return this.client;
     }
 
     private void register(MinecraftClient mc, int mapId, long generation, NativeImage image) {
