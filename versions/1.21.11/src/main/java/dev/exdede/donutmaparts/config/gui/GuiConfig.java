@@ -3,6 +3,7 @@ package dev.exdede.donutmaparts.config.gui;
 import java.util.List;
 import dev.exdede.donutmaparts.DonutMapartsMod;
 import dev.exdede.donutmaparts.config.Configs;
+import dev.exdede.donutmaparts.config.DiscordLink;
 import dev.exdede.donutmaparts.debug.DebugLog;
 import dev.exdede.donutmaparts.net.BackendClient;
 import dev.exdede.donutmaparts.net.LinkCodes;
@@ -20,6 +21,7 @@ import fi.dy.masa.malilib.interfaces.IStringConsumerFeedback;
 import fi.dy.masa.malilib.util.StringUtils;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.screen.ConfirmLinkScreen;
 import net.minecraft.client.gui.screen.Screen;
 
 /**
@@ -62,6 +64,7 @@ public class GuiConfig extends GuiConfigsBase {
         for (ConfigGuiTab value : ConfigGuiTab.values()) {
             x += createTabButton(x, y, value);
         }
+        createDiscordButton(x + 6, y);
 
         if (tab == ConfigGuiTab.TRACKING) {
             createTrackingButtons(10, 48);
@@ -82,6 +85,18 @@ public class GuiConfig extends GuiConfigsBase {
             GuiBase.openGui(new GuiConfig(this.getParent()));
         });
         return button.getWidth() + 2;
+    }
+
+    /**
+     * Opens the vanilla "open this link?" screen, so the player sees the URL
+     * before the game hands it to the browser; Cancel comes back here.
+     */
+    private void createDiscordButton(int x, int y) {
+        ButtonGeneric discord = new ButtonGeneric(x, y, -1, 20,
+            StringUtils.translate("donutmaparts.gui.button.discord"));
+        discord.setHoverStrings(StringUtils.translate("donutmaparts.gui.hover.discord", DiscordLink.shortName()));
+        this.addButton(discord, (pressed, mouseButton) ->
+            ConfirmLinkScreen.open(this, DiscordLink.INVITE_URL));
     }
 
     private void createTrackingButtons(int x, int y) {

@@ -6,6 +6,8 @@
   "donutmaparts.gui.button.config_gui.tracking": "Tracking",
   "donutmaparts.gui.button.add_id": "Type IDs",
   "donutmaparts.gui.title.add_id": "Map IDs for a new group, separated by commas or spaces",
+  "donutmaparts.gui.button.discord": "Discord",
+  "donutmaparts.gui.hover.discord": "Questions, bugs, map trades. Opens %s",
   "donutmaparts.gui.button.link_account": "Link Account",
   "donutmaparts.gui.title.link_account": "Paste the link code from exdede.xyz/account",
   "donutmaparts.gui.button.config_gui.preview": "Map Preview",

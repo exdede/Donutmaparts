@@ -20,6 +20,11 @@
   and tells you it moves here once the old PC has been idle for 3 days.
   Before, uploads just stopped without a word.
 
+### Settings
+
+- A Discord button next to the tabs in the settings screen. It shows the
+  invite link and asks before opening it in your browser.
+
 ## 0.5.0
 
 ### Tracking groups
