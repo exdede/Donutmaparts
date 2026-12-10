@@ -6,7 +6,7 @@ package dev.exdede.donutmaparts.config;
  * No Minecraft imports, so it stays unit-testable.
  */
 public final class DiscordLink {
-    public static final String INVITE_URL = "https://discord.gg/V8Z4JtyJgx";
+    public static final String INVITE_URL = "https://discord.gg/mNHYFF9yBn";
 
     private DiscordLink() {}
 
