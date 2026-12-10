@@ -20,6 +20,7 @@ DonutMaparts is two things:
 | See the most popular maps | [Best of](https://exdede.xyz/maparts/best) |
 | Download the mod | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/donutmaparts) |
 | Install it on my launcher | [Install steps](https://exdede.xyz/maparts/install) |
+| Ask a question, report a bug or trade maps | [Discord](https://discord.gg/V8Z4JtyJgx) |
 
 ## On Bedrock, console or phone
 
@@ -201,6 +202,12 @@ Plus three buttons: **Paste IDs from clipboard**, **Type IDs** and **Groups**,
 the last of which opens the group list. To link your web account, log in at
 exdede.xyz/account, generate a link code, then click **Link Account** on the
 General tab while on DonutSMP and paste it.
+
+## Help
+
+Stuck, found a bug, or want to trade a map? Ask in #help on the
+[DonutMaparts Discord](https://discord.gg/V8Z4JtyJgx). Bugs can also go in
+[GitHub issues](https://github.com/exdede/Donutmaparts/issues).
 
 ## Privacy and takedowns
 
