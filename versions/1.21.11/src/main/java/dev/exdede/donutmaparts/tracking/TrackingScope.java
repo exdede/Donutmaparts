@@ -58,7 +58,8 @@ public enum TrackingScope {
         if (kind != ContainerKind.GENERIC_CONTAINER) return OTHER;
 
         String normalized = title == null ? "" : title.toLowerCase(Locale.ROOT);
-        if (normalized.contains("auction house")) return AUCTION_HOUSE;
+        // The order screens ("Orders -> Collect Items") share the market toggle.
+        if (normalized.contains("auction house") || normalized.contains("orders")) return AUCTION_HOUSE;
         // Not an exhaustive "is this really a plain chest" detector on
         // purpose: any generic container that isn't recognised as the
         // auction house or the ender chest by title falls into CHEST by

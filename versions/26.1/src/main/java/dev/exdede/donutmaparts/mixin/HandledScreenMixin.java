@@ -47,7 +47,9 @@ public class HandledScreenMixin {
     @Shadow @Final protected int imageWidth;
     @Shadow @Final protected int imageHeight;
 
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    // Not extractRenderState: screens with a recipe book, the survival inventory among them,
+    // skip that one and call extractContents directly.
+    @Inject(method = "extractContents", at = @At("TAIL"))
     private void donutmaparts$previewPanel(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
         try {
             PreviewOptions.Mode mode = (PreviewOptions.Mode) Configs.Preview.PREVIEW_MODE.getOptionListValue();

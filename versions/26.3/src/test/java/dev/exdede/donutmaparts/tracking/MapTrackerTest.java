@@ -55,7 +55,7 @@ class MapTrackerTest {
 
     @Test
     void notEligibleWhenScopeIsNotAllowedEvenThoughStillTracked() throws Exception {
-        // The gap this fixes: with TRACK_SHULKER_BOX off, tickScreen() already
+        // The gap this fixes: with TRACK_STORAGE off, tickScreen() already
         // skipped the sound/toast alert, but the highlight check previously
         // only looked at trackedIds.contains(mapId), so the slot kept glowing
         // anyway. scopeAllowedThisTick=false is what tickScreen() now caches

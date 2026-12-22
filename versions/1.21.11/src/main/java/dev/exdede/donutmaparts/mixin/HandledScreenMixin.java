@@ -46,7 +46,9 @@ public class HandledScreenMixin {
     @Shadow protected int backgroundWidth;
     @Shadow protected int backgroundHeight;
 
-    @Inject(method = "render", at = @At("TAIL"))
+    // Not render: screens with a recipe book, the survival inventory among them,
+    // skip that one and call renderMain directly.
+    @Inject(method = "renderMain", at = @At("TAIL"))
     private void donutmaparts$previewPanel(DrawContext context, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
         try {
             PreviewOptions.Mode mode = (PreviewOptions.Mode) Configs.Preview.PREVIEW_MODE.getOptionListValue();

@@ -34,7 +34,7 @@ public class Configs implements IConfigHandler {
         public static final ConfigBoolean TOASTS = new ConfigBoolean(
             "toasts", true, "Show an occasional toast when maparts are uploaded, so you know it is working");
         public static final ConfigInteger BATCH_INTERVAL_SECONDS = new ConfigInteger(
-            "batchIntervalSeconds", 30, 5, 300, "Seconds between upload batch flushes");
+            "uploadDelaySeconds", 5, 5, 300, "Seconds between uploads while maps are waiting");
         public static final ConfigInteger BATCH_MIN_ITEMS = new ConfigInteger(
             "batchMinItems", 10, 1, 100, "Queue size that triggers an immediate flush");
         public static final ConfigBoolean DEBUG_MODE = new ConfigBoolean(
@@ -75,14 +75,10 @@ public class Configs implements IConfigHandler {
         // install changes nothing until the player deliberately narrows their
         // scope -- the gate is live, but "allow everything" matches prior
         // (pre-scope) behaviour exactly.
-        public static final ConfigBoolean TRACK_CHEST = new ConfigBoolean(
-            "trackChest", true, "Alert for tracked maps found in a plain chest");
-        public static final ConfigBoolean TRACK_ENDER_CHEST = new ConfigBoolean(
-            "trackEnderChest", true, "Alert for tracked maps found in your ender chest");
-        public static final ConfigBoolean TRACK_SHULKER_BOX = new ConfigBoolean(
-            "trackShulkerBox", true, "Alert for tracked maps found in a shulker box");
-        public static final ConfigBoolean TRACK_AUCTION_HOUSE = new ConfigBoolean(
-            "trackAuctionHouse", true, "Alert for tracked maps found in the Auction House");
+        public static final ConfigBoolean TRACK_STORAGE = new ConfigBoolean(
+            "trackStorage", true, "Alert for tracked maps in chests, ender chests and shulker boxes");
+        public static final ConfigBoolean TRACK_AUCTION_AND_ORDERS = new ConfigBoolean(
+            "trackAuctionAndOrders", true, "Alert for tracked maps in the Auction House and in Orders");
         public static final ConfigBoolean TRACK_OTHER = new ConfigBoolean(
             "trackOther", true, "Alert for tracked maps found in any other container");
 
@@ -99,16 +95,14 @@ public class Configs implements IConfigHandler {
         public static final List<IConfigBase> OPTIONS = ImmutableList.of(
             TRACKING_ENABLED, TRACKED_MAP_IDS, TRACKED_GROUPS, AUTO_REMOVE_ON_MATCH,
             ALERT_SOUND_ENABLED, ALERT_SOUND, TRACKING_TOASTS,
-            TRACK_CHEST, TRACK_ENDER_CHEST, TRACK_SHULKER_BOX,
-            TRACK_AUCTION_HOUSE, TRACK_OTHER, AUTO_COLLECT);
+            TRACK_STORAGE, TRACK_AUCTION_AND_ORDERS, TRACK_OTHER, AUTO_COLLECT);
 
         // What the Tracking tab renders as widgets. The ID lists are deliberately
         // absent: groups get their own button row and screen.
         public static final List<IConfigBase> GUI_OPTIONS = ImmutableList.of(
             TRACKING_ENABLED, AUTO_REMOVE_ON_MATCH, ALERT_SOUND_ENABLED,
             ALERT_SOUND, TRACKING_TOASTS,
-            TRACK_CHEST, TRACK_ENDER_CHEST, TRACK_SHULKER_BOX,
-            TRACK_AUCTION_HOUSE, TRACK_OTHER, AUTO_COLLECT);
+            TRACK_STORAGE, TRACK_AUCTION_AND_ORDERS, TRACK_OTHER, AUTO_COLLECT);
     }
 
     public static class Preview {
@@ -150,14 +144,14 @@ public class Configs implements IConfigHandler {
             "hideMapMarkers", true, "Hide player arrows, banners and other markers on the preview");
         public static final ConfigBoolean REMOTE_FALLBACK = new ConfigBoolean(
             "remoteFallback", true,
-            "When the server has not sent this map's pixels, show its last captured picture from the DonutMaparts wall instead. The in-game map is always preferred when available");
+            "When the server has not sent this map's pixels, show\nits last captured picture from the DonutMaparts wall\ninstead. The in-game map is always preferred when\navailable");
         public static final ConfigInteger REMOTE_DELAY_MILLIS = new ConfigInteger(
             "remoteDelayMillis", 300, 0, 10000,
-            "How long to wait for the server to send a map's pixels before asking the wall, in milliseconds");
+            "How long to wait for the server to send a map's\npixels before asking the wall, in milliseconds");
         public static final ConfigBoolean WALL_CREDIT = new ConfigBoolean(
             "wallCredit", true, "Mark pictures that came from the wall with 'via exdede.xyz/maparts', since they may be older than the map in game");
         public static final ConfigBoolean REMOTE_ONLY_ON_DONUT = new ConfigBoolean(
-            "remoteOnlyOnDonut", true, "Only use the wall fallback while connected to DonutSMP, since map IDs from other servers would match the wrong art");
+            "remoteOnlyOnDonut", true, "Only use the wall fallback while connected to\nDonutSMP, since map IDs from other servers would\nmatch the wrong art");
         public static final ConfigBoolean SHOW_PLACEHOLDER = new ConfigBoolean(
             "showPlaceholder", true, "Show a 'no preview' box when no picture is available, instead of nothing");
 

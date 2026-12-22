@@ -105,8 +105,8 @@ Tracking works on any server and in singleplayer, and keeps working with
 uploads turned off. It sends nothing anywhere. Your list never leaves your
 client.
 
-Want alerts only for certain containers? Flip off chest, ender chest, shulker
-box, Auction House or "other" individually in the Tracking tab. All five
+Want alerts only for certain containers? Flip off storage, the
+Auction House and Orders, or "other" in the Tracking tab. All three
 start on, so nothing changes until you narrow it yourself.
 
 ## Map preview
@@ -167,10 +167,8 @@ Open the config two ways:
 | Alert sound enabled | on | Play a sound on a match |
 | Alert sound | Pling | Pling, Bell, XP Pickup, Level Up, Anvil Land or Arrow Hit |
 | Tracking toasts | on | Show a toast on a match, independent of the upload toasts above |
-| Track: plain chest | on | Alert for matches found in a plain chest |
-| Track: ender chest | on | Alert for matches found in your ender chest |
-| Track: shulker box | on | Alert for matches found in a shulker box |
-| Track: Auction House | on | Alert for matches found in the Auction House |
+| Track storage | on | Alert for matches in chests, ender chests and shulker boxes |
+| Track Auction House and Orders | on | Alert for matches in the Auction House and in Orders |
 | Track: other | on | Alert for matches found in any other container |
 | Auto collect | off | Add newly seen maps to your online collection while on DonutSMP (needs a linked account) |
 

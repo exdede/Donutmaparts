@@ -84,4 +84,10 @@ class TrackingScopeTest {
     void nullContainerKindIsOther() {
         assertEquals(TrackingScope.OTHER, TrackingScope.classify(null, "Chest"));
     }
+
+    @Test
+    void orderScreensCountAsTheMarket() {
+        assertEquals(TrackingScope.AUCTION_HOUSE,
+            TrackingScope.classify(TrackingScope.ContainerKind.GENERIC_CONTAINER, "Orders -> Collect Items"));
+    }
 }
