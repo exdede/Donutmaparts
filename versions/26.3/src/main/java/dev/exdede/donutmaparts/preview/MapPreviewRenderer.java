@@ -58,7 +58,7 @@ public final class MapPreviewRenderer {
             // Fetch during the wait for the server's map packet; the delay only decides when to show the wall picture.
             RemotePreviewCache.Status status = MapPreviewTextures.INSTANCE.request(mapId.id());
             if (!FALLBACK_DELAY.ready(mapId.id(), System.currentTimeMillis(),
-                    Configs.Preview.REMOTE_DELAY_MILLIS.getIntegerValue())) {
+                    Configs.Preview.REMOTE_DELAY_MILLIS)) {
                 source = PreviewText.Source.LOADING;
             } else {
                 source = switch (status) {
@@ -140,14 +140,14 @@ public final class MapPreviewRenderer {
     public static void draw(GuiGraphicsExtractor ctx, Minecraft mc, Box box, int x, int y) {
         int border = borderWidth();
         if (border > 0) {
-            int c = Configs.Preview.BORDER_COLOR.getIntegerValue();
+            int c = Configs.Preview.BORDER_COLOR;
             ctx.fill(x, y, x + box.width(), y + border, c);
             ctx.fill(x, y + box.height() - border, x + box.width(), y + box.height(), c);
             ctx.fill(x, y + border, x + border, y + box.height() - border, c);
             ctx.fill(x + box.width() - border, y + border, x + box.width(), y + box.height() - border, c);
         }
         ctx.fill(x + border, y + border, x + box.width() - border, y + box.height() - border,
-            Configs.Preview.BACKGROUND_COLOR.getIntegerValue());
+            Configs.Preview.BACKGROUND_COLOR);
 
         int size = box.pictureSize();
         int px = x + (box.width() - size) / 2;
@@ -185,7 +185,7 @@ public final class MapPreviewRenderer {
 
         Font font = mc.font;
         int lineY = py + size + box.paper() + LINE_GAP;
-        int labelColor = Configs.Preview.LABEL_COLOR.getIntegerValue();
+        int labelColor = Configs.Preview.LABEL_COLOR;
         for (int i = 0; i < box.lines().size(); i++) {
             String line = box.lines().get(i);
             // The credit line, when present, is always last and drawn dimmer.
@@ -224,6 +224,6 @@ public final class MapPreviewRenderer {
     }
 
     private static int borderWidth() {
-        return frameStyle() == PreviewOptions.FrameStyle.FLAT ? Configs.Preview.BORDER_WIDTH.getIntegerValue() : 0;
+        return frameStyle() == PreviewOptions.FrameStyle.FLAT ? Configs.Preview.BORDER_WIDTH : 0;
     }
 }

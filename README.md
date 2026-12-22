@@ -180,19 +180,11 @@ Open the config two ways:
 | Preview mode | Inside tooltip | Inside tooltip, side panel, or both |
 | Trigger | Always | Always, or only while holding Shift, Ctrl or Alt |
 | Scope | All inventories | All inventories, containers only, or Auction House only |
-| Tooltip size | 64 | Picture size inside the tooltip, 32 to 256 GUI pixels (128 = one map pixel per GUI pixel) |
-| Panel size | 128 | Picture size in the side panel, 32 to 512. Shrinks automatically when there is no room |
 | Panel position | Right of GUI | Left/right/above/below the GUI, any screen corner, or follow the cursor. Flips sides when there is no room |
-| Panel margin | 6 | Gap between the panel and the GUI, cursor or screen edge |
-| Panel padding | 4 | Space between the panel frame and the picture |
 | Frame | Map paper | Vanilla map paper (like an item frame), flat border, or none |
-| Flat border color / thickness | gray, 1 | ARGB color and 1 to 8 pixels |
-| Background color | near black | Shows through transparent map pixels and around the panel |
 | Label | None | Nothing, the map ID, or the map ID plus where the picture came from |
-| Label color | light gray | ARGB color of the label |
 | Hide map markers | on | Hide player arrows and banners on the preview |
 | Wall fallback | on | Show the newest wall capture when your game has no data for the map |
-| Wall fallback wait | 1000 ms | How long to wait for the server to send the map before asking the wall |
 | Wall fallback only on DonutSMP | on | Map IDs from other servers would match the wrong art |
 | Wall credit | on | Mark wall pictures "via exdede.xyz/maparts", since they may be older than the map in game |
 | Show placeholder | on | "No preview" box when there is no picture, instead of nothing |

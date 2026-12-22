@@ -11,7 +11,6 @@ import fi.dy.masa.malilib.config.ConfigUtils;
 import fi.dy.masa.malilib.config.IConfigBase;
 import fi.dy.masa.malilib.config.IConfigHandler;
 import fi.dy.masa.malilib.config.options.ConfigBoolean;
-import fi.dy.masa.malilib.config.options.ConfigColor;
 import fi.dy.masa.malilib.config.options.ConfigInteger;
 import fi.dy.masa.malilib.config.options.ConfigOptionList;
 import fi.dy.masa.malilib.config.options.ConfigStringList;
@@ -106,6 +105,20 @@ public class Configs implements IConfigHandler {
     }
 
     public static class Preview {
+        // Fixed look. These were settings until 0.6.0; nobody needed them and they buried the ones that matter.
+        /** Sizes in GUI pixels. The panel shrinks by itself when there is not enough room. */
+        public static final int TOOLTIP_SIZE = 64;
+        public static final int PANEL_SIZE = 128;
+        public static final int PANEL_MARGIN = 6;
+        public static final int PANEL_PADDING = 4;
+        public static final int BORDER_WIDTH = 1;
+        /** Colors as ARGB. */
+        public static final int BORDER_COLOR = 0xFF5A5A5A;
+        public static final int BACKGROUND_COLOR = 0xE0101010;
+        public static final int LABEL_COLOR = 0xFFAAAAAA;
+        /** How long the server gets to send a map's pixels before the wall's picture is shown. */
+        public static final int REMOTE_DELAY_MILLIS = 300;
+
         public static final ConfigBoolean PREVIEW_ENABLED = new ConfigBoolean(
             "previewEnabled", true, "Show a picture of the map when you hover a filled map in any inventory, including the Auction House");
         public static final ConfigOptionList PREVIEW_MODE = new ConfigOptionList(
@@ -116,38 +129,19 @@ public class Configs implements IConfigHandler {
         public static final ConfigOptionList PREVIEW_SCOPE = new ConfigOptionList(
             "previewScope", PreviewOptions.Scope.ALL_SCREENS,
             "Where previews appear: every inventory screen, only containers (chests, shulkers, server GUIs), or only the Auction House");
-        public static final ConfigInteger TOOLTIP_SIZE = new ConfigInteger(
-            "tooltipSize", 64, 32, 256, "Size in GUI pixels of the picture inside the tooltip. 128 is one map pixel per GUI pixel");
-        public static final ConfigInteger PANEL_SIZE = new ConfigInteger(
-            "panelSize", 128, 32, 512, "Size in GUI pixels of the side panel picture. Shrinks automatically when there is not enough room");
         public static final ConfigOptionList PANEL_POSITION = new ConfigOptionList(
             "panelPosition", PreviewOptions.PanelPosition.RIGHT_OF_GUI,
             "Where the side panel goes. Next-to-GUI positions flip sides automatically when there is no room");
-        public static final ConfigInteger PANEL_MARGIN = new ConfigInteger(
-            "panelMargin", 6, 0, 64, "Gap in GUI pixels between the side panel and the GUI, cursor or screen edge");
         public static final ConfigOptionList FRAME_STYLE = new ConfigOptionList(
             "previewFrame", PreviewOptions.FrameStyle.MAP_PAPER,
             "Map paper: the vanilla map background, like a map in an item frame.\nFlat border: a plain colored border.\nNo frame: just the picture");
-        public static final ConfigColor BORDER_COLOR = new ConfigColor(
-            "previewBorderColor", "#FF5A5A5A", "Flat border color (ARGB)");
-        public static final ConfigInteger BORDER_WIDTH = new ConfigInteger(
-            "previewBorderWidth", 1, 1, 8, "Flat border thickness in GUI pixels");
-        public static final ConfigColor BACKGROUND_COLOR = new ConfigColor(
-            "previewBackgroundColor", "#E0101010", "Color behind the picture, visible through transparent map pixels and around the side panel (ARGB)");
-        public static final ConfigInteger PANEL_PADDING = new ConfigInteger(
-            "panelPadding", 4, 0, 32, "Padding in GUI pixels between the side panel's frame and the picture");
         public static final ConfigOptionList LABEL = new ConfigOptionList(
             "previewLabel", PreviewOptions.Label.NONE, "Text under the picture: nothing, the map ID, or the map ID plus where the picture came from");
-        public static final ConfigColor LABEL_COLOR = new ConfigColor(
-            "previewLabelColor", "#FFAAAAAA", "Label text color (ARGB)");
         public static final ConfigBoolean HIDE_MAP_MARKERS = new ConfigBoolean(
             "hideMapMarkers", true, "Hide player arrows, banners and other markers on the preview");
         public static final ConfigBoolean REMOTE_FALLBACK = new ConfigBoolean(
             "remoteFallback", true,
             "When the server has not sent this map's pixels, show\nits last captured picture from the DonutMaparts wall\ninstead. The in-game map is always preferred when\navailable");
-        public static final ConfigInteger REMOTE_DELAY_MILLIS = new ConfigInteger(
-            "remoteDelayMillis", 300, 0, 10000,
-            "How long to wait for the server to send a map's\npixels before asking the wall, in milliseconds");
         public static final ConfigBoolean WALL_CREDIT = new ConfigBoolean(
             "wallCredit", true, "Mark pictures that came from the wall with 'via exdede.xyz/maparts', since they may be older than the map in game");
         public static final ConfigBoolean REMOTE_ONLY_ON_DONUT = new ConfigBoolean(
@@ -157,10 +151,8 @@ public class Configs implements IConfigHandler {
 
         public static final List<IConfigBase> OPTIONS = ImmutableList.of(
             PREVIEW_ENABLED, PREVIEW_MODE, PREVIEW_TRIGGER, PREVIEW_SCOPE,
-            TOOLTIP_SIZE, PANEL_SIZE, PANEL_POSITION, PANEL_MARGIN,
-            FRAME_STYLE, BORDER_COLOR, BORDER_WIDTH, BACKGROUND_COLOR, PANEL_PADDING,
-            LABEL, LABEL_COLOR, HIDE_MAP_MARKERS,
-            REMOTE_FALLBACK, REMOTE_DELAY_MILLIS, REMOTE_ONLY_ON_DONUT, WALL_CREDIT, SHOW_PLACEHOLDER);
+            PANEL_POSITION, FRAME_STYLE, LABEL, HIDE_MAP_MARKERS,
+            REMOTE_FALLBACK, REMOTE_ONLY_ON_DONUT, WALL_CREDIT, SHOW_PLACEHOLDER);
 
         public static final List<IConfigBase> GUI_OPTIONS = OPTIONS;
     }

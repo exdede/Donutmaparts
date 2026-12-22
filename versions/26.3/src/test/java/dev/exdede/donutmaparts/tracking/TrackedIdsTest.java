@@ -38,8 +38,9 @@ class TrackedIdsTest {
     }
 
     @Test
-    void rejectsNegativeNumbers() {
-        assertEquals(List.of(), TrackedIds.parseIds("-5"));
+    void acceptsTheNegativeIdsOfNewMaps() {
+        assertEquals(List.of(-1671866936, 7), TrackedIds.parseIds("#-1671866936, 7"));
+        assertEquals(List.of(), TrackedIds.parseIds("- --5 5-6 +5"));
     }
 
     @Test
@@ -78,8 +79,8 @@ class TrackedIdsTest {
 
     @Test
     void toIdSetSkipsUnparseableStoredEntries() {
-        Set<Integer> ids = TrackedIds.toIdSet(List.of("1", "junk", "#2", "", "-3"));
-        assertEquals(Set.of(1, 2), ids);
+        Set<Integer> ids = TrackedIds.toIdSet(List.of("1", "junk", "#2", "", "-3", "-"));
+        assertEquals(Set.of(1, 2, -3), ids);
     }
 
     @Test

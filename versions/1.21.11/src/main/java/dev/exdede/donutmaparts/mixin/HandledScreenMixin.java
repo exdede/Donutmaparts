@@ -62,9 +62,9 @@ public class HandledScreenMixin {
                 (PreviewOptions.PanelPosition) Configs.Preview.PANEL_POSITION.getOptionListValue();
             int screenW = context.getScaledWindowWidth();
             int screenH = context.getScaledWindowHeight();
-            int margin = Configs.Preview.PANEL_MARGIN.getIntegerValue();
-            int padding = Configs.Preview.PANEL_PADDING.getIntegerValue();
-            int size = Configs.Preview.PANEL_SIZE.getIntegerValue();
+            int margin = Configs.Preview.PANEL_MARGIN;
+            int padding = Configs.Preview.PANEL_PADDING;
+            int size = Configs.Preview.PANEL_SIZE;
             MapPreviewRenderer.Box box = MapPreviewRenderer.resolve(mc, mapId, size, padding);
             if (box == null) return;
             // Shrink to the room actually available, so a big panel at a high

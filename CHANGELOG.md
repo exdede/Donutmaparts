@@ -10,6 +10,8 @@
 ### Map preview
 
 - The side panel now also shows in your own inventory.
+- A shorter settings page: sizes, margins, colors and the wall delay are gone and
+  keep their default values.
 - Wall pictures show up faster. The mod connects to the wall as soon as you
   open a chest or the auction house, and starts loading a picture the moment
   you hover a map instead of after a short wait.
@@ -20,6 +22,7 @@
 
 - Fewer switches: chests, ender chests and shulker boxes share one, and the
   auction house and your Orders share another.
+- New DonutSMP maps have negative IDs. You can now track those too.
 
 ### Uploads
 
