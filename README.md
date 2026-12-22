@@ -62,9 +62,10 @@ There is one build per Minecraft version. Take the one that matches your game:
 | 26.1 to 26.1.2 | `+26.1.2.jar` | 25 |
 | 26.2 | `+26.2.jar` | 25 |
 | 26.3 | `+26.3.jar` | 25 |
+| 26.4 and 26.4.1 | `+26.4.1.jar` | 25 |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) 0.19.0 or newer for your
-   Minecraft version.
+   Minecraft version (0.20.0 or newer for 26.4).
 2. Drop these into your `mods` folder, all for the same Minecraft version:
    - DonutMaparts
    - [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api)
@@ -229,12 +230,13 @@ One self-contained Gradle build per Minecraft version, under `versions/`:
 | `versions/26.1` | 26.1.2 | 25 | Mojang official |
 | `versions/26.2` | 26.2 | 25 | Mojang official |
 | `versions/26.3` | 26.3 | 25 | Mojang official |
+| `versions/26.4` | 26.4.1 | 25 | Mojang official |
 
 ```bash
 cd versions/1.21.11
 JAVA_HOME=/path/to/jdk-21 ./gradlew build
 
-cd versions/26.3
+cd versions/26.4
 JAVA_HOME=/path/to/jdk-25 ./gradlew build
 ```
 
@@ -245,7 +247,7 @@ stopped publishing Yarn and Intermediary after 1.21.11. Builds for 26.1 and
 later use Mojang's own names and the non-remapping `net.fabricmc.fabric-loom`
 plugin, which is not compatible with the 1.21.11 build in the same Gradle
 project. The pure-logic classes and their unit tests are identical across all
-four, since they import nothing from Minecraft.
+five, since they import nothing from Minecraft.
 
 ## Changelog
 

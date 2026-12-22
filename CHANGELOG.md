@@ -2,6 +2,11 @@
 
 ## 0.6.0
 
+### Minecraft 26.4
+
+- New build for Minecraft 26.4 and 26.4.1 (malilib 0.31.1). Mod Menu for 26.4
+  is still a beta, 22.0.0-rc.3.
+
 ### Map preview
 
 - Wall pictures show up faster. The mod connects to the wall as soon as you
