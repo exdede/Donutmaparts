@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Maps with a negative ID, which DonutSMP's newest maps have, now get their
+  wall picture, and pasting their IDs sorts them by art like any other.
+
 ## 0.6.0
 
 ### Minecraft 26.4

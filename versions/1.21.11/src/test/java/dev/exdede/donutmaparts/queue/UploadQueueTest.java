@@ -19,6 +19,11 @@ class UploadQueueTest {
         return new MapCapture(id, String.valueOf(id).repeat(1).concat("f".repeat(63)).substring(0, 64), new byte[16384]);
     }
 
+    /** Sorted, so a doubled or missing map shows up whatever pool it is in. */
+    List<Integer> unconfirmedIds() {
+        return queue.unconfirmed().stream().map(MapCapture::mapId).sorted().toList();
+    }
+
     @Test
     void enqueueSetsQueuedStateAndPosition() {
         queue.enqueue(cap(1));
@@ -74,7 +79,78 @@ class UploadQueueTest {
         List<MapCapture> batch = queue.takeBatch(100);
         queue.onBatchResult(batch, false);
         assertEquals(CaptureState.FAILED, queue.stateOf(1));
-        assertEquals(1, queue.drainFailed().size());
+        assertEquals(List.of(1), unconfirmedIds());
         assertEquals(0, queue.pendingCount());
+    }
+
+    @Test
+    void unconfirmedCoversEveryPoolAndRemovesNothing() {
+        queue.enqueue(cap(1));
+        for (int i = 0; i <= UploadQueue.BACKOFF_MILLIS.length; i++) {
+            queue.onBatchResult(queue.takeBatch(100), false);
+            now += 300_001;
+        }
+        queue.enqueue(cap(2));
+        List<MapCapture> second = queue.takeBatch(100);
+        queue.enqueue(cap(3));
+        List<MapCapture> third = queue.takeBatch(100);
+        queue.onBatchResult(second, false);
+        queue.enqueue(cap(4));
+        assertEquals(CaptureState.FAILED, queue.stateOf(1));
+        assertEquals(CaptureState.RETRY, queue.stateOf(2));
+        assertEquals(CaptureState.UPLOADING, queue.stateOf(3));
+        assertEquals(CaptureState.QUEUED, queue.stateOf(4));
+
+        assertEquals(List.of(1, 2, 3, 4), unconfirmedIds());
+        assertEquals(List.of(1, 2, 3, 4), unconfirmedIds());
+        assertEquals(2, queue.pendingCount());
+        queue.onBatchResult(third, true);
+        assertEquals(List.of(1, 2, 4), unconfirmedIds());
+    }
+
+    @Test
+    void partialResultsKeepTheRestInFlight() {
+        for (int i = 1; i <= 4; i++) queue.enqueue(cap(i));
+        List<MapCapture> batch = queue.takeBatch(100);
+        queue.onBatchResult(List.copyOf(batch.subList(0, 2)), true);
+        assertEquals(List.of(3, 4), unconfirmedIds());
+        queue.onBatchResult(List.copyOf(batch.subList(2, 3)), false);
+        assertEquals(List.of(3, 4), unconfirmedIds());
+        queue.onBatchResult(List.copyOf(batch.subList(3, 4)), true);
+        assertEquals(List.of(3), unconfirmedIds());
+    }
+
+    @Test
+    void resultAfterSnapshotLeavesTheSnapshotAlone() {
+        queue.enqueue(cap(1));
+        queue.enqueue(cap(2));
+        List<MapCapture> batch = queue.takeBatch(100);
+        List<MapCapture> snapshot = queue.unconfirmed();
+        queue.onBatchResult(batch, true);
+        assertEquals(2, snapshot.size());
+        assertTrue(queue.unconfirmed().isEmpty());
+    }
+
+    @Test
+    void secondResultForTheSameBatchIsIgnored() {
+        queue.enqueue(cap(1));
+        List<MapCapture> batch = queue.takeBatch(100);
+        queue.onBatchResult(batch, true);
+        queue.onBatchResult(batch, false);
+        assertEquals(CaptureState.UPLOADED, queue.stateOf(1));
+        assertTrue(queue.unconfirmed().isEmpty());
+        assertEquals(0, queue.pendingCount());
+    }
+
+    @Test
+    void failedCapturesAreNotRetriedInTheSameLaunch() {
+        queue.enqueue(cap(1));
+        for (int i = 0; i <= UploadQueue.BACKOFF_MILLIS.length; i++) {
+            queue.onBatchResult(queue.takeBatch(100), false);
+            now += 300_001;
+        }
+        assertEquals(List.of(1), unconfirmedIds());
+        assertFalse(queue.shouldFlush(1, 0));
+        assertTrue(queue.takeBatch(100).isEmpty());
     }
 }

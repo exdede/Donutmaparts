@@ -77,12 +77,12 @@ public class DonutMapartsMod implements ClientModInitializer {
         MapCaptureTracker.INSTANCE = new MapCaptureTracker(queue, cache);
         MapTracker.INSTANCE = new MapTracker();
 
-        // Failed items from previous launches go straight back into the queue.
+        // Unsent items from previous launches go straight back into the queue.
+        // The file keeps them until persistFailed sees them uploaded.
         List<MapCapture> carried = failedStore.load();
         for (MapCapture c : carried) queue.enqueue(c);
         if (!carried.isEmpty()) {
             LOGGER.info("requeued {} failed uploads from previous session", carried.size());
-            failedStore.save(List.of());
         }
 
         ClientPlayConnectionEvents.JOIN.register(
@@ -197,12 +197,15 @@ public class DonutMapartsMod implements ClientModInitializer {
         return "";
     }
 
+    // Snapshot and write share one lock, so an older snapshot cannot land last.
     private synchronized void persistFailed(UploadQueue queue) {
-        List<MapCapture> newlyFailed = queue.drainFailed();
-        if (newlyFailed.isEmpty()) return;
-        List<MapCapture> all = new java.util.ArrayList<>(failedStore.load());
-        all.addAll(newlyFailed);
-        failedStore.save(all);
-        DebugLog.queue("persisted " + newlyFailed.size() + " failed uploads for next launch");
+        List<MapCapture> unsent = queue.unconfirmed();
+        try {
+            failedStore.save(unsent);
+            DebugLog.queue("persisted " + unsent.size() + " unsent uploads for next launch");
+        } catch (java.io.UncheckedIOException e) {
+            // Must not stop the disconnect cleanup; the old file is still there.
+            LOGGER.warn("could not save unsent uploads", e);
+        }
     }
 }

@@ -20,20 +20,16 @@ import java.util.UUID;
 public final class UploadSession {
     public static final UploadSession INSTANCE = new UploadSession();
 
-    private volatile boolean active;
-    private volatile boolean restricted;
-    private volatile String apiToken;
-    private volatile BackendClient client;
-    private volatile boolean onDonutSmp;
+    private final SessionState state = new SessionState();
     // Once per game launch: every server switch handshakes again.
     private volatile boolean deviceNoticeShown;
 
     private UploadSession() {}
 
-    public boolean isActive() { return active && apiToken != null; }
-    public boolean isRestricted() { return restricted; }
-    public String tokenOrNull() { return apiToken; }
-    public BackendClient clientOrNull() { return client; }
+    public boolean isActive() { return state.isActive(); }
+    public boolean isRestricted() { return state.isRestricted(); }
+    public String tokenOrNull() { return state.token(); }
+    public BackendClient clientOrNull() { return state.client(); }
 
     /**
      * Cached at join time from the same ServerDetector.isDonutAddress() check
@@ -43,7 +39,7 @@ public final class UploadSession {
      * those also require a completed handshake, this reflects only the
      * address check.
      */
-    public boolean isOnDonutSmp() { return onDonutSmp; }
+    public boolean isOnDonutSmp() { return state.isOnDonutSmp(); }
 
     public String brandHintOrNull() {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -56,41 +52,41 @@ public final class UploadSession {
     }
 
     public void onJoin(MinecraftClient mc) {
-        active = false;
-        restricted = false;
-        apiToken = null;
-        onDonutSmp = false;
+        int visit = state.startVisit();
         if (!Configs.General.ENABLED.getBooleanValue()) return;
         ServerInfo info = mc.getCurrentServerEntry();
         if (info == null || !ServerDetector.isDonutAddress(info.address)) {
             DebugLog.security("not DonutSMP, capture disabled for this session");
             return;
         }
-        onDonutSmp = true;
+        state.enterDonutSmp();
         UUID uuid = mc.getSession().getUuidOrNull();
         String ign = mc.getSession().getUsername();
         if (uuid == null) return;
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(DonutMapartsMod.MOD_ID);
         String hwid = HwidProvider.hwidHash(configDir);
         BackendClient bc = new BackendClient(Configs.General.BACKEND_URL);
-        this.client = bc;
+        state.useClient(bc);
         String version = modVersion();
         bc.challenge()
             // Async: joinServer is a blocking call to Mojang and must stay off the game thread.
-            .thenApplyAsync(challenge -> proveSession(mc, challenge) ? challenge : null)
+            // Skipped once the player has left: the game may be logging in to the next server through Mojang right now.
+            .thenApplyAsync(challenge -> state.isCurrent(visit) && proveSession(mc, challenge) ? challenge : null)
             .exceptionally(e -> {
                 DebugLog.http("no session challenge, handshaking without proof: " + e.getMessage());
                 return null;
             })
-            .thenCompose(challenge -> bc.handshake(uuid.toString(), ign, hwid, version, challenge))
+            .thenCompose(challenge -> {
+                state.requireCurrent(visit);
+                return bc.handshake(uuid.toString(), ign, hwid, version, challenge);
+            })
             .thenCompose(token -> {
-                this.apiToken = token;
+                state.acceptToken(visit, token);
                 DebugLog.http("handshake ok");
                 return bc.status(token, version);
             })
             .thenAccept(isRestricted -> {
-                this.restricted = isRestricted;
-                this.active = !isRestricted;
+                state.acceptStatus(visit, isRestricted);
                 if (isRestricted) {
                     DebugLog.security("status restricted, uploads paused");
                     mc.execute(() -> {
@@ -104,6 +100,10 @@ public final class UploadSession {
                 }
             })
             .exceptionally(e -> {
+                if (!state.isCurrent(visit)) {
+                    DebugLog.http("dropped a late handshake answer: the player left that server");
+                    return null;
+                }
                 if (e instanceof BackendClient.DeviceMismatch || e.getCause() instanceof BackendClient.DeviceMismatch) {
                     DebugLog.security("handshake refused: account registered to a different device");
                     mc.execute(() -> {
@@ -142,10 +142,6 @@ public final class UploadSession {
     }
 
     public void onLeave() {
-        active = false;
-        restricted = false;
-        apiToken = null;
-        client = null;
-        onDonutSmp = false;
+        state.startVisit();
     }
 }
