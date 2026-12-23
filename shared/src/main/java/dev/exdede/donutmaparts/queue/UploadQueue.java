@@ -16,6 +16,9 @@ import java.util.function.LongSupplier;
 public class UploadQueue {
     public static final long[] BACKOFF_MILLIS = {10_000, 30_000, 120_000, 300_000};
 
+    /** 16 KB each, so 32 MB in memory and 44 MB on disk at most. */
+    public static final int MAX_UNSENT = 2_000;
+
     private final LongSupplier clockMillis;
     private final Deque<MapCapture> queued = new ArrayDeque<>();
     private final Map<Integer, CaptureState> states = new HashMap<>();
@@ -29,15 +32,29 @@ public class UploadQueue {
     // The wall asked for a pause. Unlike the retry delay this holds back new maps too.
     private long pausedUntilMillis;
     private int pausesInARow;
+    // Goes up whenever unconfirmed() gains or loses a map.
+    private long changes;
 
     public UploadQueue(LongSupplier clockMillis) {
         this.clockMillis = clockMillis;
         this.lastFlushMillis = clockMillis.getAsLong();
     }
 
+    /** When full, the map waiting longest makes room. It is captured again the next time it is seen. */
     public synchronized void enqueue(MapCapture c) {
+        if (failed.size() + retryPool.size() + inFlight.size() + queued.size() >= MAX_UNSENT) dropOldest();
         queued.addLast(c);
         states.put(c.mapId(), CaptureState.QUEUED);
+        changes++;
+    }
+
+    private void dropOldest() {
+        MapCapture oldest = !failed.isEmpty() ? failed.remove(0)
+            : !retryPool.isEmpty() ? retryPool.remove(0)
+            : queued.pollFirst();
+        if (oldest == null) return; // everything is being sent right now
+        states.remove(oldest.mapId());
+        attempts.remove(oldest.mapId());
     }
 
     public synchronized boolean shouldFlush(int minItems, long intervalMillis) {
@@ -83,9 +100,7 @@ public class UploadQueue {
         if (transportOk) {
             pausesInARow = 0;
             for (MapCapture c : batch) {
-                if (!inFlight.remove(c)) continue;
-                states.put(c.mapId(), CaptureState.UPLOADED);
-                attempts.remove(c.mapId());
+                finish(c, CaptureState.UPLOADED);
             }
             return;
         }
@@ -105,6 +120,18 @@ public class UploadQueue {
         if (maxDelay > 0) {
             retryNotBeforeMillis = clockMillis.getAsLong() + maxDelay;
         }
+    }
+
+    /** The wall will never take these. They are not kept for another launch either. */
+    public synchronized void onRefused(List<MapCapture> batch) {
+        for (MapCapture c : batch) finish(c, CaptureState.FAILED);
+    }
+
+    private void finish(MapCapture c, CaptureState state) {
+        if (!inFlight.remove(c)) return;
+        states.put(c.mapId(), state);
+        attempts.remove(c.mapId());
+        changes++;
     }
 
     /**
@@ -146,6 +173,11 @@ public class UploadQueue {
 
     public synchronized int pendingCount() {
         return queued.size() + retryPool.size();
+    }
+
+    /** The same number as before means unconfirmed() still holds the same maps. */
+    public synchronized long changes() {
+        return changes;
     }
 
     /** Copy of every capture without a confirmed upload. Removes nothing. */

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.exdede.donutmaparts.queue.MapCapture;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -63,14 +64,31 @@ public class BackendClient {
         }
     }
 
+    /** The wall broke while answering (any 5xx but 503). */
+    static final class ServerError extends RuntimeException {
+        ServerError(String message) {
+            super(message, null, false, false);
+        }
+    }
+
+    /** Whether the same request can work later: busy, broken or not reachable, but no refusal. */
+    public static boolean isTemporary(Throwable e) {
+        if (e instanceof CompletionException && e.getCause() != null) e = e.getCause();
+        return e instanceof TryLater || e instanceof ServerError || e instanceof IOException;
+    }
+
     /** How the wall answered one "add this map to my collection". */
     public record CollectAnswer(Kind kind, long retryAfterMillis) {
         public enum Kind {
             ADDED,
             /** Asking again would get the same answer. */
             REFUSED,
-            /** Busy, rate limited, broken or not reachable right now. */
-            TRY_LATER
+            /** The wall does not have this map, or not yet (404). */
+            NOT_ON_WALL,
+            /** Too busy for any request right now (429 or 503). */
+            TRY_LATER,
+            /** This one request went wrong: another 5xx, or no answer. */
+            FAILED
         }
     }
 
@@ -181,8 +199,8 @@ public class BackendClient {
      * Submits a single "add this map to my collection" event. Idempotent
      * server-side (INSERT OR IGNORE), so sending one twice does no harm.
      * No answer is an error for this feature, so the future always resolves:
-     * 429, any 5xx and a failed connection are TRY_LATER, everything else that
-     * is not a 200 (403 unverified account, 404 unknown map id) is REFUSED.
+     * whatever is not a 200 and has no kind of its own (403 unverified account)
+     * is REFUSED.
      */
     public CompletableFuture<CollectAnswer> submitCollectionEvent(String apiToken, int minecraftMapId) {
         JsonObject body = new JsonObject();
@@ -194,12 +212,16 @@ public class BackendClient {
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build();
         return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).handle((resp, failure) -> {
-            if (failure != null) return new CollectAnswer(CollectAnswer.Kind.TRY_LATER, 0);
+            if (failure != null) return new CollectAnswer(CollectAnswer.Kind.FAILED, 0);
             int status = resp.statusCode();
-            if (status == 200) return new CollectAnswer(CollectAnswer.Kind.ADDED, 0);
-            if (status != 429 && status < 500) return new CollectAnswer(CollectAnswer.Kind.REFUSED, 0);
-            return new CollectAnswer(CollectAnswer.Kind.TRY_LATER,
-                tryLater(req, resp).retryAfterMillis());
+            if (status == 429 || status == 503) {
+                return new CollectAnswer(CollectAnswer.Kind.TRY_LATER, tryLater(req, resp).retryAfterMillis());
+            }
+            CollectAnswer.Kind kind = status == 200 ? CollectAnswer.Kind.ADDED
+                : status == 404 ? CollectAnswer.Kind.NOT_ON_WALL
+                : status >= 500 ? CollectAnswer.Kind.FAILED
+                : CollectAnswer.Kind.REFUSED;
+            return new CollectAnswer(kind, 0);
         });
     }
 
@@ -237,9 +259,9 @@ public class BackendClient {
 
     private static JsonObject json(HttpRequest req, HttpResponse<String> resp) {
         if (resp.statusCode() == 429 || resp.statusCode() == 503) throw tryLater(req, resp);
-        if (resp.statusCode() != 200) {
-            throw new IllegalStateException("HTTP " + resp.statusCode() + " from " + req.uri().getPath());
-        }
+        String error = "HTTP " + resp.statusCode() + " from " + req.uri().getPath();
+        if (resp.statusCode() >= 500) throw new ServerError(error);
+        if (resp.statusCode() != 200) throw new IllegalStateException(error);
         return JsonParser.parseString(resp.body()).getAsJsonObject();
     }
 }

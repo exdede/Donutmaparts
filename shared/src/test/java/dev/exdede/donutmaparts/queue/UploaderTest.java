@@ -30,6 +30,8 @@ class UploaderTest {
     /** The map ids of every request, in order. */
     final List<List<Integer>> requests = Collections.synchronizedList(new ArrayList<>());
     final Semaphore filed = new Semaphore(0);
+    /** Every map id reported as being on the wall now. */
+    final List<Integer> onWall = Collections.synchronizedList(new ArrayList<>());
     volatile Uploader.Target target;
     UploadQueue queue;
     SentHashCache cache;
@@ -59,7 +61,7 @@ class UploaderTest {
         cache = new SentHashCache(dir.resolve("sent.txt"));
         target = new Uploader.Target(
             new BackendClient("http://127.0.0.1:" + server.getAddress().getPort()), "c".repeat(64), "Paper");
-        uploader = new Uploader(queue, cache, () -> target, n -> { }, filed::release, m -> { });
+        uploader = new Uploader(queue, cache, () -> target, n -> { }, onWall::add, filed::release, m -> { });
     }
 
     @AfterEach
@@ -113,6 +115,7 @@ class UploaderTest {
         assertEquals(CaptureState.DUPLICATE, queue.stateOf(2));
         assertEquals(CaptureState.BANNED, queue.stateOf(3));
         assertTrue(cache.contains(UploadQueueTest.cap(3).hashHex()));
+        assertEquals(List.of(1, 2), onWall);
         assertFalse(cache.contains(UploadQueueTest.cap(4).hashHex()), "a rejected map was not sent");
         assertTrue(queue.unconfirmed().isEmpty());
         now += 3_600_000;
@@ -130,5 +133,26 @@ class UploaderTest {
         target = on;
         flushAndWait();
         assertEquals(List.of(List.of(1)), requests);
+    }
+
+    @Test
+    void aMapTheWallCallsABadRequestDoesNotComeBack() throws Exception {
+        status = 400;
+        for (int id = 1; id <= 2; id++) queue.enqueue(UploadQueueTest.cap(id));
+        uploader.flushIfDue(1, 0);
+        assertTrue(filed.tryAcquire(2, 10, TimeUnit.SECONDS), "both halves are filed");
+        assertEquals(3, requests.size(), "together, then one by one");
+        assertTrue(queue.unconfirmed().isEmpty(), "nothing to save for the next launch");
+        assertFalse(cache.contains(UploadQueueTest.cap(1).hashHex()));
+        assertEquals(List.of(), onWall);
+    }
+
+    @Test
+    void aBrokenWallKeepsTheMaps() throws Exception {
+        status = 500;
+        queue.enqueue(UploadQueueTest.cap(1));
+        flushAndWait();
+        assertEquals(1, queue.unconfirmed().size());
+        assertEquals(CaptureState.RETRY, queue.stateOf(1));
     }
 }

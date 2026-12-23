@@ -5,10 +5,24 @@
 - Maps with a negative ID, which DonutSMP's newest maps have, now get their
   wall picture, and pasting their IDs sorts them by art like any other.
 - Maps you see in the first seconds after joining DonutSMP now reach the wall.
-  Before, they were skipped until the mod had logged in.
-- When the wall is busy or uploads are paused, the mod keeps your maps and
-  sends them once the wall takes them again. Auto collect tries again too
-  instead of skipping the map.
+  Before, they were skipped until the mod had logged in. If the wall is busy or
+  down at that moment, the mod tries to log in again for about 45 minutes and
+  holds up to 512 maps meanwhile. Before, nothing was captured until you
+  rejoined.
+- When the wall answers that it is busy or down, the mod keeps your maps and
+  sends them later. This does not cover everything yet: today the wall also
+  turns maps down one by one when you send too many in a minute or while uploads
+  are switched off, and those maps are still lost until you see them again after
+  a restart. That part needs a change on the website.
+- Auto collect tries again when the wall is busy or a request fails, and one
+  map that keeps failing does not hold up the others. A map nobody had seen
+  before is now added to your collection once its upload is done. Before, it was
+  skipped.
+- Maps waiting to upload are saved while you play, about every 30 seconds, so a
+  crash loses less. The mod keeps up to 2,000 of them and drops the oldest
+  first. One damaged entry no longer throws away the whole list, a list that
+  cannot be read is kept under another name, and a map the wall refuses as
+  invalid is not sent again at every launch.
 - Turning off **General > Enabled** while you play now also stops maps that are
   still waiting to upload, and auto collect. Before, that took a rejoin.
 

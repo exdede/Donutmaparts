@@ -5,6 +5,7 @@ public record Visit(int number, Login login) {
     public enum Login {
         /** Not DonutSMP, capturing off, or the login failed or was refused. */
         NONE,
+        /** Asked, or waiting for the next try because the wall was busy. */
         RUNNING,
         DONE
     }

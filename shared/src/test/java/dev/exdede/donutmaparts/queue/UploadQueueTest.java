@@ -204,4 +204,34 @@ class UploadQueueTest {
         assertFalse(queue.shouldFlush(1, 0));
         assertTrue(queue.takeBatch(100).isEmpty());
     }
+
+    @Test
+    void whenFullTheMapWaitingLongestMakesRoom() {
+        queue.enqueue(cap(1));
+        queue.onBatchResult(queue.takeBatch(1), false); // tried once, so it is in the retry pool
+        queue.enqueue(cap(2));
+        List<MapCapture> beingSent = queue.takeBatch(1);
+        for (int id = 3; id <= UploadQueue.MAX_UNSENT; id++) queue.enqueue(cap(id));
+        assertEquals(UploadQueue.MAX_UNSENT, queue.unconfirmed().size());
+
+        queue.enqueue(cap(10_001));
+        assertEquals(UploadQueue.MAX_UNSENT, queue.unconfirmed().size());
+        assertNull(queue.stateOf(1), "captured again when it is seen again");
+        queue.enqueue(cap(10_002));
+        assertNull(queue.stateOf(3));
+        assertEquals(CaptureState.UPLOADING, queue.stateOf(2), "never one that is being sent");
+        assertEquals(CaptureState.QUEUED, queue.stateOf(10_002));
+        queue.onBatchResult(beingSent, true);
+        assertEquals(UploadQueue.MAX_UNSENT - 1, queue.unconfirmed().size());
+    }
+
+    @Test
+    void aRefusedMapIsNotKept() {
+        queue.enqueue(cap(1));
+        queue.onRefused(queue.takeBatch(100));
+        assertEquals(CaptureState.FAILED, queue.stateOf(1));
+        assertTrue(queue.unconfirmed().isEmpty());
+        now += 3_600_000;
+        assertTrue(queue.takeBatch(100).isEmpty());
+    }
 }

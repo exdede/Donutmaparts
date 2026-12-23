@@ -94,4 +94,47 @@ class FailedQueueStoreTest {
         assertThrows(java.io.UncheckedIOException.class, () -> store.save(List.of(cap(2))));
         assertEquals(List.of(1), ids(store.load()));
     }
+
+    /** One entry exactly as 0.6.0 wrote it. */
+    private static String entry060(int id) {
+        return new com.google.gson.Gson().toJson(java.util.Map.of("mapId", id, "hash", "a".repeat(64),
+            "pixelsBase64", java.util.Base64.getEncoder().encodeToString(new byte[16384])));
+    }
+
+    private static List<String> names(Path dir) throws Exception {
+        try (var files = java.nio.file.Files.list(dir)) {
+            return files.map(f -> f.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    @Test
+    void aFileFrom060StillLoads(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("failed_queue.json");
+        java.nio.file.Files.writeString(file, "[" + entry060(1) + "," + entry060(-2) + "]");
+        assertEquals(List.of(-2, 1), ids(new FailedQueueStore(file).load()));
+        assertEquals(List.of("failed_queue.json"), names(dir));
+    }
+
+    @Test
+    void brokenEntriesAreSkippedAndTheRestLoads(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("failed_queue.json");
+        String fewPixels = "{\"mapId\":5,\"hash\":\"" + "a".repeat(64) + "\",\"pixelsBase64\":\"AAAA\"}";
+        java.nio.file.Files.writeString(file, "[" + entry060(1) + ",null,7,{},{\"mapId\":4},"
+            + fewPixels + "," + entry060(2).replace("AAAA", "!!!!") + "," + entry060(3) + "]");
+        assertEquals(List.of(1, 3), ids(new FailedQueueStore(file).load()));
+    }
+
+    @Test
+    void anUnreadableFileIsKeptAside(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("failed_queue.json");
+        String cutOff = "[" + entry060(1) + "," + entry060(2).substring(0, 500);
+        java.nio.file.Files.writeString(file, cutOff);
+        FailedQueueStore store = new FailedQueueStore(file);
+        assertTrue(store.load().isEmpty());
+        store.save(List.of(cap(3)));
+        assertEquals(List.of(3), ids(store.load()));
+        List<String> names = names(dir);
+        assertEquals(2, names.size(), names.toString());
+        assertEquals(cutOff, java.nio.file.Files.readString(dir.resolve(names.get(1))));
+    }
 }

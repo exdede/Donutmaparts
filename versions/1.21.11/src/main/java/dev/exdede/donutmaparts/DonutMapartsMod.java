@@ -12,6 +12,7 @@ import dev.exdede.donutmaparts.preview.MapPreviewTooltipComponent;
 import dev.exdede.donutmaparts.preview.MapPreviewTooltipData;
 import dev.exdede.donutmaparts.queue.FailedQueueStore;
 import dev.exdede.donutmaparts.queue.MapCapture;
+import dev.exdede.donutmaparts.queue.QueueSaver;
 import dev.exdede.donutmaparts.queue.UploadQueue;
 import dev.exdede.donutmaparts.queue.Uploader;
 import dev.exdede.donutmaparts.session.ToastNotifier;
@@ -20,12 +21,14 @@ import dev.exdede.donutmaparts.tracking.MapTracker;
 import fi.dy.masa.malilib.config.ConfigManager;
 import fi.dy.masa.malilib.event.InitializationHandler;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
@@ -37,12 +40,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Executors;
 
 public class DonutMapartsMod implements ClientModInitializer {
     public static final String MOD_ID = "donutmaparts";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private FailedQueueStore failedStore;
     private int tickCounter;
     private static KeyBinding openConfigKey;
     private static KeyBinding togglePreviewKey;
@@ -74,26 +77,39 @@ public class DonutMapartsMod implements ClientModInitializer {
         Path dataDir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
         UploadQueue queue = new UploadQueue(System::currentTimeMillis);
         SentHashCache cache = new SentHashCache(dataDir.resolve("sent_hashes.txt"));
-        failedStore = new FailedQueueStore(dataDir.resolve("failed_queue.json"));
+        FailedQueueStore failedStore = new FailedQueueStore(dataDir.resolve("failed_queue.json"));
         MapCaptureTracker.INSTANCE = new MapCaptureTracker(queue, cache);
         MapTracker.INSTANCE = new MapTracker();
-        Uploader uploader = new Uploader(queue, cache, UploadSession.INSTANCE::uploadTargetOrNull,
-            ToastNotifier::recordUploads, () -> persistFailed(queue), DebugLog::http);
 
         // Unsent items from previous launches go straight back into the queue.
-        // The file keeps them until persistFailed sees them uploaded.
+        // The file keeps them until QueueSaver sees them uploaded.
         List<MapCapture> carried = failedStore.load();
         for (MapCapture c : carried) queue.enqueue(c);
         if (!carried.isEmpty()) {
-            LOGGER.info("requeued {} failed uploads from previous session", carried.size());
+            LOGGER.info("requeued {} of {} unsent uploads from previous session",
+                queue.pendingCount(), carried.size());
         }
+
+        QueueSaver saver = new QueueSaver(queue, failedStore,
+            Executors.newSingleThreadExecutor(task -> {
+                Thread thread = new Thread(task, "DonutMaparts queue saver");
+                thread.setDaemon(true);
+                return thread;
+            }),
+            () -> System.nanoTime() / 1_000_000,
+            e -> LOGGER.warn("could not save unsent uploads", e));
+        Uploader uploader = new Uploader(queue, cache, UploadSession.INSTANCE::uploadTargetOrNull,
+            ToastNotifier::recordUploads,
+            mapId -> MinecraftClient.getInstance().execute(() -> MapTracker.INSTANCE.onMapUploaded(mapId)),
+            saver::saveIfDue, DebugLog::http);
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> saver.saveNow());
 
         ClientPlayConnectionEvents.JOIN.register(
             (handler, sender, client) -> UploadSession.INSTANCE.onJoin(client));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            persistFailed(queue);
             UploadSession.INSTANCE.onLeave();
             if (MapCaptureTracker.INSTANCE != null) MapCaptureTracker.INSTANCE.reset();
+            saver.saveSoon();
             client.execute(() -> {
                 MapPreviewTextures.INSTANCE.clear();
                 MapPreviewRenderer.clearFallbackDelay();
@@ -121,6 +137,7 @@ public class DonutMapartsMod implements ClientModInitializer {
                     Configs.General.SETTLE_DELAY_MILLIS.getIntegerValue());
             }
             if (++tickCounter % 20 != 0) return;
+            saver.saveIfDue();
             uploader.flushIfDue(Configs.General.BATCH_MIN_ITEMS.getIntegerValue(),
                 Configs.General.BATCH_INTERVAL_SECONDS.getIntegerValue() * 1000L);
         });
@@ -135,17 +152,5 @@ public class DonutMapartsMod implements ClientModInitializer {
             Integer pos = MapCaptureTracker.INSTANCE.queue().queuePositionOf(mapId.id());
             if (pos != null) lines.add(Text.literal("Queue position: " + pos));
         });
-    }
-
-    // Snapshot and write share one lock, so an older snapshot cannot land last.
-    private synchronized void persistFailed(UploadQueue queue) {
-        List<MapCapture> unsent = queue.unconfirmed();
-        try {
-            failedStore.save(unsent);
-            DebugLog.queue("persisted " + unsent.size() + " unsent uploads for next launch");
-        } catch (java.io.UncheckedIOException e) {
-            // Must not stop the disconnect cleanup; the old file is still there.
-            LOGGER.warn("could not save unsent uploads", e);
-        }
     }
 }

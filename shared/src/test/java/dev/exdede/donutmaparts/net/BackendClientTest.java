@@ -176,17 +176,19 @@ class BackendClientTest {
     }
 
     @Test
-    void submitCollectionEventTellsBusyFromRefused() throws Exception {
-        for (int status : new int[] {400, 401, 403, 404}) {
+    void submitCollectionEventTellsEveryKindOfNoApart() throws Exception {
+        for (int status : new int[] {400, 401, 403}) {
             assertEquals(BackendClient.CollectAnswer.Kind.REFUSED, collect(status, null).kind(), "HTTP " + status);
         }
-        for (int status : new int[] {500, 502, 503}) {
-            assertEquals(BackendClient.CollectAnswer.Kind.TRY_LATER, collect(status, null).kind(), "HTTP " + status);
+        assertEquals(BackendClient.CollectAnswer.Kind.NOT_ON_WALL, collect(404, null).kind());
+        for (int status : new int[] {500, 502}) {
+            assertEquals(BackendClient.CollectAnswer.Kind.FAILED, collect(status, null).kind(), "HTTP " + status);
         }
+        assertEquals(BackendClient.CollectAnswer.Kind.TRY_LATER, collect(503, null).kind());
         assertEquals(new BackendClient.CollectAnswer(BackendClient.CollectAnswer.Kind.TRY_LATER, 60_000),
             collect(429, "60"));
         server.stop(0);
-        assertEquals(BackendClient.CollectAnswer.Kind.TRY_LATER,
+        assertEquals(BackendClient.CollectAnswer.Kind.FAILED,
             new BackendClient(baseUrl).submitCollectionEvent("c".repeat(64), 5).get().kind(), "no connection");
     }
 

@@ -20,16 +20,22 @@ public final class Uploader {
     private final SentHashCache sentCache;
     private final Supplier<Target> target;
     private final IntConsumer onUploaded;
+    private final IntConsumer onWall;
     private final Runnable persist;
     private final Consumer<String> log;
 
-    /** target gives null whenever nothing may be sent; it is asked again before every request. */
+    /**
+     * target gives null whenever nothing may be sent; it is asked again before
+     * every request. onWall gets the id of every map the wall has now. All
+     * callbacks can run on an HTTP thread.
+     */
     public Uploader(UploadQueue queue, SentHashCache sentCache, Supplier<Target> target,
-                    IntConsumer onUploaded, Runnable persist, Consumer<String> log) {
+                    IntConsumer onUploaded, IntConsumer onWall, Runnable persist, Consumer<String> log) {
         this.queue = queue;
         this.sentCache = sentCache;
         this.target = target;
         this.onUploaded = onUploaded;
+        this.onWall = onWall;
         this.persist = persist;
         this.log = log;
     }
@@ -63,6 +69,7 @@ public final class Uploader {
                             } else {
                                 queue.setDisplayState(r.mapId(), CaptureState.BANNED);
                             }
+                            if (!r.status().equals("banned_content")) onWall.accept(r.mapId());
                         }
                         case "rejected" -> log.accept("map " + r.mapId() + " rejected");
                         default -> log.accept("map " + r.mapId() + " unknown status " + r.status());
@@ -75,14 +82,17 @@ public final class Uploader {
                 log.accept("batch failed: " + e.getMessage());
                 // The backend refuses a whole request over one bad map, so
                 // halve it until only that map is left out.
-                if (batch.size() > 1 && String.valueOf(e.getMessage()).contains("HTTP 400")) {
+                boolean badRequest = String.valueOf(e.getMessage()).contains("HTTP 400");
+                if (badRequest && batch.size() > 1) {
                     int half = batch.size() / 2;
                     upload(List.copyOf(batch.subList(0, half)));
                     upload(List.copyOf(batch.subList(half, batch.size())));
                     return null;
                 }
                 BackendClient.TryLater later = BackendClient.TryLater.in(e);
-                if (later != null) {
+                if (badRequest) {
+                    queue.onRefused(batch);
+                } else if (later != null) {
                     queue.onTryLater(batch, later.retryAfterMillis());
                 } else {
                     queue.onBatchResult(batch, false);

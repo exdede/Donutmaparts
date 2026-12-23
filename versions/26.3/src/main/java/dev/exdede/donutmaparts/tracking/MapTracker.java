@@ -218,6 +218,11 @@ public final class MapTracker {
         if (mapId != null) submitAutoCollect(mc, client, apiToken, mapId);
     }
 
+    /** The upload of this map is confirmed. Client thread only, like everything here. */
+    public void onMapUploaded(int mapId) {
+        this.autoCollectLog.onUploaded(mapId, System.currentTimeMillis());
+    }
+
     private void submitAutoCollect(Minecraft mc, BackendClient client, String apiToken, int mapId) {
         int visit = UploadSession.INSTANCE.visit().number();
         DebugLog.tracking("auto-collect submitting map " + mapId);
