@@ -6,15 +6,17 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
 /**
- * Persists FAILED captures across launches so they can be retried
- * next session. JSON array of {mapId, hash, pixelsBase64}.
+ * Persists captures without a confirmed upload across launches so they
+ * can be retried next session. JSON array of {mapId, hash, pixelsBase64}.
  */
 public class FailedQueueStore {
     private final Path file;
@@ -35,7 +37,15 @@ public class FailedQueueStore {
         }
         try {
             if (file.getParent() != null) Files.createDirectories(file.getParent());
-            Files.writeString(file, gson.toJson(arr), StandardCharsets.UTF_8);
+            // Written next to the file and moved over it, so a crash halfway
+            // through leaves the old file intact.
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(tmp, gson.toJson(arr), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
             throw new java.io.UncheckedIOException("failed writing " + file, e);
         }

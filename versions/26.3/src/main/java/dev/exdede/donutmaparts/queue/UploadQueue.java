@@ -22,6 +22,8 @@ public class UploadQueue {
     private final Map<Integer, Integer> attempts = new HashMap<>();
     private final List<MapCapture> retryPool = new ArrayList<>();
     private final List<MapCapture> failed = new ArrayList<>();
+    // Taken by takeBatch, no result yet.
+    private final List<MapCapture> inFlight = new ArrayList<>();
     private long lastFlushMillis;
     private long retryNotBeforeMillis;
 
@@ -59,13 +61,19 @@ public class UploadQueue {
             batch.add(queued.pollFirst());
         }
         for (MapCapture c : batch) states.put(c.mapId(), CaptureState.UPLOADING);
+        inFlight.addAll(batch);
         if (!batch.isEmpty()) lastFlushMillis = clockMillis.getAsLong();
         return batch;
     }
 
+    /**
+     * The batch may be any part of a taken one. Captures that are no longer
+     * in flight already had their result and are skipped.
+     */
     public synchronized void onBatchResult(List<MapCapture> batch, boolean transportOk) {
         if (transportOk) {
             for (MapCapture c : batch) {
+                if (!inFlight.remove(c)) continue;
                 states.put(c.mapId(), CaptureState.UPLOADED);
                 attempts.remove(c.mapId());
             }
@@ -73,6 +81,7 @@ public class UploadQueue {
         }
         long maxDelay = 0;
         for (MapCapture c : batch) {
+            if (!inFlight.remove(c)) continue;
             int attempt = attempts.merge(c.mapId(), 1, Integer::sum);
             if (attempt > BACKOFF_MILLIS.length) {
                 states.put(c.mapId(), CaptureState.FAILED);
@@ -109,9 +118,12 @@ public class UploadQueue {
         return queued.size() + retryPool.size();
     }
 
-    public synchronized List<MapCapture> drainFailed() {
+    /** Copy of every capture without a confirmed upload. Removes nothing. */
+    public synchronized List<MapCapture> unconfirmed() {
         List<MapCapture> out = new ArrayList<>(failed);
-        failed.clear();
+        out.addAll(retryPool);
+        out.addAll(inFlight);
+        out.addAll(queued);
         return out;
     }
 }
