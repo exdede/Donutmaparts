@@ -139,29 +139,65 @@ class BackendClientTest {
         assertThrows(Exception.class, () -> client.status("c".repeat(64), "0.1.0").get());
     }
 
-    @Test
-    void submitCollectionEventSendsBearerTokenAndMapIdAndResolvesTrueOn200() throws Exception {
-        respondWith("/api/mod/collections/add", "{\"ok\":true}");
-        BackendClient client = new BackendClient(baseUrl);
-        boolean ok = client.submitCollectionEvent("c".repeat(64), 5).get();
-        assertTrue(ok);
-        assertEquals("Bearer " + "c".repeat(64), lastAuth.get());
-        assertEquals(5, lastBody.get().get("minecraft_map_id").getAsInt());
+    void refuseWith(String path, int status, String retryAfter) {
+        server.createContext(path, ex -> {
+            ex.getRequestBody().readAllBytes();
+            if (retryAfter != null) ex.getResponseHeaders().set("Retry-After", retryAfter);
+            ex.sendResponseHeaders(status, -1);
+            ex.close();
+        });
+    }
+
+    BackendClient.TryLater refusedUpload(int status, String retryAfter) {
+        String path = "/s" + status + "-" + java.util.UUID.randomUUID();
+        refuseWith(path + "/api/mod/upload-batch", status, retryAfter);
+        ExecutionException e = assertThrows(ExecutionException.class, () -> new BackendClient(baseUrl + path)
+            .uploadBatch("c".repeat(64), List.of(new MapCapture(5, "d".repeat(64), new byte[16384])), null).get());
+        return BackendClient.TryLater.in(e.getCause());
     }
 
     @Test
-    void submitCollectionEventResolvesFalseOnNon200InsteadOfThrowing() throws Exception {
-        // 403 (unverified account), 404 (unknown map id) and 429 (rate limited)
-        // are all expected, silent-skip outcomes for this feature, not errors,
-        // so the future must resolve rather than complete exceptionally like
-        // status()/handshake()/uploadBatch() do on a non-200.
-        server.createContext("/api/mod/collections/add", ex -> {
-            ex.sendResponseHeaders(403, -1);
-            ex.close();
-        });
+    void upload429And503AskToTryLater() {
+        assertEquals(60_000, refusedUpload(429, "60").retryAfterMillis());
+        assertEquals(300_000, refusedUpload(503, " 300 ").retryAfterMillis());
+        assertEquals(0, refusedUpload(503, null).retryAfterMillis());
+        assertEquals(0, refusedUpload(503, "soon").retryAfterMillis());
+        assertEquals(0, refusedUpload(503, "-5").retryAfterMillis());
+        assertEquals(3_600_000, refusedUpload(503, "86400").retryAfterMillis());
+        assertEquals(3_600_000, refusedUpload(503, "9".repeat(40)).retryAfterMillis());
+        assertNull(refusedUpload(500, "60"));
+        assertNull(refusedUpload(400, null));
+    }
+
+    BackendClient.CollectAnswer collect(int status, String retryAfter) throws Exception {
+        String path = "/c" + status;
+        refuseWith(path + "/api/mod/collections/add", status, retryAfter);
+        return new BackendClient(baseUrl + path).submitCollectionEvent("c".repeat(64), 5).get();
+    }
+
+    @Test
+    void submitCollectionEventTellsBusyFromRefused() throws Exception {
+        for (int status : new int[] {400, 401, 403, 404}) {
+            assertEquals(BackendClient.CollectAnswer.Kind.REFUSED, collect(status, null).kind(), "HTTP " + status);
+        }
+        for (int status : new int[] {500, 502, 503}) {
+            assertEquals(BackendClient.CollectAnswer.Kind.TRY_LATER, collect(status, null).kind(), "HTTP " + status);
+        }
+        assertEquals(new BackendClient.CollectAnswer(BackendClient.CollectAnswer.Kind.TRY_LATER, 60_000),
+            collect(429, "60"));
+        server.stop(0);
+        assertEquals(BackendClient.CollectAnswer.Kind.TRY_LATER,
+            new BackendClient(baseUrl).submitCollectionEvent("c".repeat(64), 5).get().kind(), "no connection");
+    }
+
+    @Test
+    void submitCollectionEventSendsBearerTokenAndMapIdAndResolvesAddedOn200() throws Exception {
+        respondWith("/api/mod/collections/add", "{\"ok\":true}");
         BackendClient client = new BackendClient(baseUrl);
-        boolean ok = client.submitCollectionEvent("c".repeat(64), 5).get();
-        assertFalse(ok);
+        var answer = client.submitCollectionEvent("c".repeat(64), 5).get();
+        assertEquals(BackendClient.CollectAnswer.Kind.ADDED, answer.kind());
+        assertEquals("Bearer " + "c".repeat(64), lastAuth.get());
+        assertEquals(5, lastBody.get().get("minecraft_map_id").getAsInt());
     }
 
     @Test
@@ -178,7 +214,7 @@ class BackendClientTest {
     void submitLinkCodeResolvesFalseOnNon200InsteadOfThrowing() throws Exception {
         // 400 (invalid/expired), 409 (already verified) and 502 (Mojang lookup
         // failed) are all expected, silent-skip outcomes for this feature, not
-        // errors, matching submitCollectionEvent's non-200 handling.
+        // errors.
         server.createContext("/api/mod/link", ex -> {
             ex.sendResponseHeaders(400, -1);
             ex.close();

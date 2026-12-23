@@ -143,6 +143,57 @@ class UploadQueueTest {
     }
 
     @Test
+    void tryLaterHoldsBackNewMapsTooForAsLongAsTheWallAsked() {
+        queue.enqueue(cap(1));
+        queue.onTryLater(queue.takeBatch(100), 60_000);
+        queue.enqueue(cap(2));
+        assertEquals(CaptureState.RETRY, queue.stateOf(1));
+        now += 59_999;
+        assertFalse(queue.shouldFlush(1, 0));
+        assertTrue(queue.takeBatch(100).isEmpty());
+        now += 1;
+        assertTrue(queue.shouldFlush(1, 0));
+        assertEquals(2, queue.takeBatch(100).size());
+    }
+
+    @Test
+    void tryLaterNeverGivesUpOnAMap() {
+        queue.enqueue(cap(1));
+        for (int i = 0; i < 50; i++) {
+            List<MapCapture> batch = queue.takeBatch(100);
+            assertEquals(1, batch.size());
+            queue.onTryLater(batch, 0);
+            assertEquals(List.of(1), unconfirmedIds());
+            // Without a time from the wall the pause grows to five minutes.
+            long pause = UploadQueue.BACKOFF_MILLIS[Math.min(i, 3)];
+            now += pause - 1;
+            assertTrue(queue.takeBatch(100).isEmpty());
+            now += 1;
+        }
+        queue.onBatchResult(queue.takeBatch(100), true);
+        assertEquals(CaptureState.UPLOADED, queue.stateOf(1));
+        queue.enqueue(cap(2));
+        queue.onTryLater(queue.takeBatch(100), 0);
+        now += 10_000;
+        assertEquals(1, queue.takeBatch(100).size(), "a success starts the backoff over");
+    }
+
+    @Test
+    void severalRefusedBatchesAtOnceAreOnePause() {
+        queue.enqueue(cap(1));
+        List<MapCapture> first = queue.takeBatch(100);
+        queue.enqueue(cap(2));
+        List<MapCapture> second = queue.takeBatch(100);
+        queue.onTryLater(first, 5_000);
+        queue.onTryLater(second, 5_000);
+        queue.enqueue(cap(3));
+        now += 9_999;
+        assertTrue(queue.takeBatch(100).isEmpty());
+        now += 1;
+        assertEquals(3, queue.takeBatch(100).size());
+    }
+
+    @Test
     void failedCapturesAreNotRetriedInTheSameLaunch() {
         queue.enqueue(cap(1));
         for (int i = 0; i <= UploadQueue.BACKOFF_MILLIS.length; i++) {

@@ -11,7 +11,7 @@ class SessionStateTest {
     private int joinDonut() {
         int visit = state.startVisit();
         state.enterDonutSmp();
-        state.useClient(new BackendClient("http://127.0.0.1:1"));
+        state.startLogin(new BackendClient("http://127.0.0.1:1"));
         return visit;
     }
 
@@ -26,6 +26,41 @@ class SessionStateTest {
         assertTrue(state.isOnDonutSmp());
         assertEquals("token", state.token());
         assertNotNull(state.client());
+    }
+
+    @Test
+    void theVisitTellsHowFarTheLoginGot() {
+        assertEquals(Visit.Login.NONE, state.current().login());
+        int first = joinDonut();
+        assertEquals(new Visit(first, Visit.Login.RUNNING), state.current());
+        state.acceptToken(first, "token");
+        assertEquals(Visit.Login.RUNNING, state.current().login(), "not done before the status answer");
+        state.acceptStatus(first, false);
+        assertEquals(new Visit(first, Visit.Login.DONE), state.current());
+
+        int second = joinDonut();
+        state.loginFailed(first);
+        assertEquals(new Visit(second, Visit.Login.RUNNING), state.current(), "a late failure is not this login's");
+        state.loginFailed(second);
+        assertEquals(new Visit(second, Visit.Login.NONE), state.current());
+
+        int third = joinDonut();
+        state.acceptToken(third, "token");
+        state.acceptStatus(third, true);
+        assertEquals(new Visit(third, Visit.Login.NONE), state.current(), "restricted");
+    }
+
+    @Test
+    void uploadsOnlyHaveATargetWhileTheSessionIsActiveAndCapturingIsOn() {
+        int visit = joinDonut();
+        assertNull(state.uploadTarget(true, "Paper"));
+        state.acceptToken(visit, "token");
+        state.acceptStatus(visit, false);
+        assertEquals("token", state.uploadTarget(true, "Paper").token());
+        assertEquals("Paper", state.uploadTarget(true, "Paper").brandHint());
+        assertNull(state.uploadTarget(false, "Paper"), "capturing switched off");
+        state.startVisit();
+        assertNull(state.uploadTarget(true, "Paper"), "left the server");
     }
 
     @Test

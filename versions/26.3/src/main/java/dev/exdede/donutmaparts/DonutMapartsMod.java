@@ -13,6 +13,7 @@ import dev.exdede.donutmaparts.preview.MapPreviewTooltipData;
 import dev.exdede.donutmaparts.queue.FailedQueueStore;
 import dev.exdede.donutmaparts.queue.MapCapture;
 import dev.exdede.donutmaparts.queue.UploadQueue;
+import dev.exdede.donutmaparts.queue.Uploader;
 import dev.exdede.donutmaparts.session.ToastNotifier;
 import dev.exdede.donutmaparts.session.UploadSession;
 import dev.exdede.donutmaparts.tracking.MapTracker;
@@ -75,6 +76,8 @@ public class DonutMapartsMod implements ClientModInitializer {
         failedStore = new FailedQueueStore(dataDir.resolve("failed_queue.json"));
         MapCaptureTracker.INSTANCE = new MapCaptureTracker(queue, cache);
         MapTracker.INSTANCE = new MapTracker();
+        Uploader uploader = new Uploader(queue, cache, UploadSession.INSTANCE::uploadTargetOrNull,
+            ToastNotifier::recordUploads, () -> persistFailed(queue), DebugLog::http);
 
         // Unsent items from previous launches go straight back into the queue.
         // The file keeps them until persistFailed sees them uploaded.
@@ -117,7 +120,8 @@ public class DonutMapartsMod implements ClientModInitializer {
                     Configs.General.SETTLE_DELAY_MILLIS.getIntegerValue());
             }
             if (++tickCounter % 20 != 0) return;
-            flushIfDue(queue);
+            uploader.flushIfDue(Configs.General.BATCH_MIN_ITEMS.getIntegerValue(),
+                Configs.General.BATCH_INTERVAL_SECONDS.getIntegerValue() * 1000L);
         });
 
         ItemTooltipCallback.EVENT.register((stack, tooltipContext, tooltipType, lines) -> {
@@ -130,70 +134,6 @@ public class DonutMapartsMod implements ClientModInitializer {
             Integer pos = MapCaptureTracker.INSTANCE.queue().queuePositionOf(mapId.id());
             if (pos != null) lines.add(Component.literal("Queue position: " + pos));
         });
-    }
-
-    private void flushIfDue(UploadQueue queue) {
-        UploadSession session = UploadSession.INSTANCE;
-        if (!session.isActive() || session.clientOrNull() == null) return;
-        long intervalMillis = Configs.General.BATCH_INTERVAL_SECONDS.getIntegerValue() * 1000L;
-        int minItems = Configs.General.BATCH_MIN_ITEMS.getIntegerValue();
-        if (!queue.shouldFlush(minItems, intervalMillis)) return;
-        List<MapCapture> batch = queue.takeBatch(100);
-        if (batch.isEmpty()) return;
-        upload(session, queue, batch);
-    }
-
-    private void upload(UploadSession session, UploadQueue queue, List<MapCapture> batch) {
-        if (session.clientOrNull() == null) {
-            queue.onBatchResult(batch, false);
-            return;
-        }
-        DebugLog.http("uploading batch of " + batch.size());
-        session.clientOrNull().uploadBatch(session.tokenOrNull(), batch, session.brandHintOrNull())
-            .thenAccept(results -> {
-                queue.onBatchResult(batch, true);
-                int uploaded = 0;
-                for (var r : results) {
-                    switch (r.status()) {
-                        case "uploaded", "duplicate", "banned_content" -> {
-                            MapCaptureTracker.INSTANCE.sentCache()
-                                .add(hashFor(batch, r.mapId()));
-                            if (r.status().equals("uploaded")) {
-                                uploaded++;
-                            } else if (r.status().equals("duplicate")) {
-                                queue.setDisplayState(r.mapId(), dev.exdede.donutmaparts.queue.CaptureState.DUPLICATE);
-                            } else if (r.status().equals("banned_content")) {
-                                queue.setDisplayState(r.mapId(), dev.exdede.donutmaparts.queue.CaptureState.BANNED);
-                            }
-                        }
-                        case "rejected" -> DebugLog.http("map " + r.mapId() + " rejected");
-                        default -> DebugLog.http("map " + r.mapId() + " unknown status " + r.status());
-                    }
-                }
-                ToastNotifier.recordUploads(uploaded);
-                persistFailed(queue);
-            })
-            .exceptionally(e -> {
-                DebugLog.http("batch failed: " + e.getMessage());
-                // The backend refuses a whole request over one bad map, so
-                // halve it until only that map is left out.
-                if (batch.size() > 1 && String.valueOf(e.getMessage()).contains("HTTP 400")) {
-                    int half = batch.size() / 2;
-                    upload(session, queue, List.copyOf(batch.subList(0, half)));
-                    upload(session, queue, List.copyOf(batch.subList(half, batch.size())));
-                    return null;
-                }
-                queue.onBatchResult(batch, false);
-                persistFailed(queue);
-                return null;
-            });
-    }
-
-    private static String hashFor(List<MapCapture> batch, int mapId) {
-        for (MapCapture c : batch) {
-            if (c.mapId() == mapId) return c.hashHex();
-        }
-        return "";
     }
 
     // Snapshot and write share one lock, so an older snapshot cannot land last.

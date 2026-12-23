@@ -4,6 +4,13 @@
 
 - Maps with a negative ID, which DonutSMP's newest maps have, now get their
   wall picture, and pasting their IDs sorts them by art like any other.
+- Maps you see in the first seconds after joining DonutSMP now reach the wall.
+  Before, they were skipped until the mod had logged in.
+- When the wall is busy or uploads are paused, the mod keeps your maps and
+  sends them once the wall takes them again. Auto collect tries again too
+  instead of skipping the map.
+- Turning off **General > Enabled** while you play now also stops maps that are
+  still waiting to upload, and auto collect. Before, that took a rejoin.
 
 ## 0.6.0
 

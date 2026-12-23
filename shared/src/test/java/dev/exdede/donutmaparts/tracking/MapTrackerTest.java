@@ -37,11 +37,10 @@ class MapTrackerTest {
         return (ScreenAlertLog) field.get(tracker);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Set<Integer> autoCollectedOf(MapTracker tracker) throws Exception {
-        Field field = MapTracker.class.getDeclaredField("autoCollectedThisSession");
+    private static AutoCollectLog autoCollectLogOf(MapTracker tracker) throws Exception {
+        Field field = MapTracker.class.getDeclaredField("autoCollectLog");
         field.setAccessible(true);
-        return (Set<Integer>) field.get(tracker);
+        return (AutoCollectLog) field.get(tracker);
     }
 
     @Test
@@ -106,7 +105,7 @@ class MapTrackerTest {
      * auto-collect decision (see the split between shouldHighlight and
      * isHighlightEligible above for why): it never touches
      * Configs.Tracking.AUTO_COLLECT itself, only scopeAllowedThisTick, the
-     * onDonutSmp signal passed in by the caller, and the in-memory
+     * mayAutoCollect signal passed in by the caller, and the in-memory
      * per-session dedup set.
      */
     @Test
@@ -137,16 +136,25 @@ class MapTrackerTest {
     void notEligibleForAutoCollectWhenAlreadySubmittedThisSession() throws Exception {
         MapTracker tracker = new MapTracker();
         setScopeAllowed(tracker, true);
-        autoCollectedOf(tracker).add(42);
+        autoCollectLogOf(tracker).claim(42, 0);
 
         assertFalse(tracker.isAutoCollectEligible(42, true));
+    }
+
+    @Test
+    void autoCollectNeedsEverySwitchAndDonutSmp() {
+        assertTrue(MapTracker.mayAutoCollect(true, true, true, true));
+        assertFalse(MapTracker.mayAutoCollect(false, true, true, true));
+        assertFalse(MapTracker.mayAutoCollect(true, false, true, true));
+        assertFalse(MapTracker.mayAutoCollect(true, true, false, true), "capturing switched off");
+        assertFalse(MapTracker.mayAutoCollect(true, true, true, false));
     }
 
     @Test
     void autoCollectEligibilityIsPerMapId() throws Exception {
         MapTracker tracker = new MapTracker();
         setScopeAllowed(tracker, true);
-        autoCollectedOf(tracker).add(42);
+        autoCollectLogOf(tracker).claim(42, 0);
 
         assertTrue(tracker.isAutoCollectEligible(99, true));
     }

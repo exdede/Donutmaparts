@@ -26,6 +26,9 @@ public class UploadQueue {
     private final List<MapCapture> inFlight = new ArrayList<>();
     private long lastFlushMillis;
     private long retryNotBeforeMillis;
+    // The wall asked for a pause. Unlike the retry delay this holds back new maps too.
+    private long pausedUntilMillis;
+    private int pausesInARow;
 
     public UploadQueue(LongSupplier clockMillis) {
         this.clockMillis = clockMillis;
@@ -43,13 +46,19 @@ public class UploadQueue {
         return clockMillis.getAsLong() - lastFlushMillis >= intervalMillis;
     }
 
+    private boolean paused() {
+        return clockMillis.getAsLong() < pausedUntilMillis;
+    }
+
     private int pendingReady() {
+        if (paused()) return 0;
         int retryReady = clockMillis.getAsLong() >= retryNotBeforeMillis ? retryPool.size() : 0;
         return queued.size() + retryReady;
     }
 
     public synchronized List<MapCapture> takeBatch(int max) {
         List<MapCapture> batch = new ArrayList<>();
+        if (paused()) return batch;
         if (clockMillis.getAsLong() >= retryNotBeforeMillis && !retryPool.isEmpty()) {
             for (MapCapture c : retryPool) {
                 if (batch.size() >= max) break;
@@ -72,6 +81,7 @@ public class UploadQueue {
      */
     public synchronized void onBatchResult(List<MapCapture> batch, boolean transportOk) {
         if (transportOk) {
+            pausesInARow = 0;
             for (MapCapture c : batch) {
                 if (!inFlight.remove(c)) continue;
                 states.put(c.mapId(), CaptureState.UPLOADED);
@@ -95,6 +105,26 @@ public class UploadQueue {
         if (maxDelay > 0) {
             retryNotBeforeMillis = clockMillis.getAsLong() + maxDelay;
         }
+    }
+
+    /**
+     * The wall is fine but takes no maps right now. Every map is kept, however
+     * often this happens, and nothing is sent until the pause is over. The
+     * pause is what the wall asked for, but at least the usual backoff.
+     */
+    public synchronized void onTryLater(List<MapCapture> batch, long retryAfterMillis) {
+        for (MapCapture c : batch) {
+            if (!inFlight.remove(c)) continue;
+            states.put(c.mapId(), CaptureState.RETRY);
+            retryPool.add(c);
+        }
+        long wait = retryAfterMillis;
+        // Several batches can be out at once; together they are one refusal.
+        if (!paused()) {
+            wait = Math.max(wait, BACKOFF_MILLIS[Math.min(pausesInARow, BACKOFF_MILLIS.length - 1)]);
+            pausesInARow++;
+        }
+        pausedUntilMillis = Math.max(pausedUntilMillis, clockMillis.getAsLong() + wait);
     }
 
     public synchronized void setDisplayState(int mapId, CaptureState state) {

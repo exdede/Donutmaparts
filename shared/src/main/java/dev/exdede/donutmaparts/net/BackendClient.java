@@ -18,6 +18,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 /**
  * Thin async client for the mod-facing backend API. Pure Java, no
@@ -30,6 +31,46 @@ public class BackendClient {
     public static final class DeviceMismatch extends RuntimeException {
         public DeviceMismatch() {
             super("account registered to a different device", null, false, false);
+        }
+    }
+
+    /** The wall is too busy, or takes nothing right now (HTTP 429 or 503). Asking again later can work. */
+    public static final class TryLater extends RuntimeException {
+        /** A longer Retry-After is cut to this, so one odd answer cannot stop uploads for good. */
+        public static final long MAX_RETRY_AFTER_MILLIS = 3_600_000;
+
+        private final long retryAfterMillis;
+
+        TryLater(String message, String retryAfter) {
+            super(message, null, false, false);
+            this.retryAfterMillis = parse(retryAfter);
+        }
+
+        /** 0 when the wall gave no time in seconds. */
+        public long retryAfterMillis() { return retryAfterMillis; }
+
+        /** The TryLater behind a failed future, or null when it failed for another reason. */
+        public static TryLater in(Throwable e) {
+            if (e instanceof CompletionException && e.getCause() != null) e = e.getCause();
+            return e instanceof TryLater later ? later : null;
+        }
+
+        private static long parse(String seconds) {
+            if (seconds == null || !seconds.trim().matches("[0-9]+")) return 0;
+            String digits = seconds.trim();
+            if (digits.length() > 9) return MAX_RETRY_AFTER_MILLIS;
+            return Math.min(Long.parseLong(digits) * 1000, MAX_RETRY_AFTER_MILLIS);
+        }
+    }
+
+    /** How the wall answered one "add this map to my collection". */
+    public record CollectAnswer(Kind kind, long retryAfterMillis) {
+        public enum Kind {
+            ADDED,
+            /** Asking again would get the same answer. */
+            REFUSED,
+            /** Busy, rate limited, broken or not reachable right now. */
+            TRY_LATER
         }
     }
 
@@ -138,14 +179,12 @@ public class BackendClient {
 
     /**
      * Submits a single "add this map to my collection" event. Idempotent
-     * server-side (INSERT OR IGNORE), so the only outcomes that matter here
-     * are success/failure -- the body carries nothing the caller needs.
-     * 403 (unverified account), 404 (unknown map id), 429 (rate limited) and
-     * any other non-200 are all expected, silent-skip outcomes for this
-     * feature rather than errors, so they resolve to false instead of
-     * propagating send()'s IllegalStateException.
+     * server-side (INSERT OR IGNORE), so sending one twice does no harm.
+     * No answer is an error for this feature, so the future always resolves:
+     * 429, any 5xx and a failed connection are TRY_LATER, everything else that
+     * is not a 200 (403 unverified account, 404 unknown map id) is REFUSED.
      */
-    public CompletableFuture<Boolean> submitCollectionEvent(String apiToken, int minecraftMapId) {
+    public CompletableFuture<CollectAnswer> submitCollectionEvent(String apiToken, int minecraftMapId) {
         JsonObject body = new JsonObject();
         body.addProperty("minecraft_map_id", minecraftMapId);
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/collections/add"))
@@ -154,14 +193,18 @@ public class BackendClient {
             .header("Authorization", "Bearer " + apiToken)
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build();
-        return send(req)
-            .thenApply(json -> true)
-            .exceptionally(e -> false);
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).handle((resp, failure) -> {
+            if (failure != null) return new CollectAnswer(CollectAnswer.Kind.TRY_LATER, 0);
+            int status = resp.statusCode();
+            if (status == 200) return new CollectAnswer(CollectAnswer.Kind.ADDED, 0);
+            if (status != 429 && status < 500) return new CollectAnswer(CollectAnswer.Kind.REFUSED, 0);
+            return new CollectAnswer(CollectAnswer.Kind.TRY_LATER,
+                tryLater(req, resp).retryAfterMillis());
+        });
     }
 
     /**
-     * Submits the account link code the player typed in. Mirrors
-     * submitCollectionEvent's posture: 400 (invalid/expired code), 409
+     * Submits the account link code the player typed in. 400 (invalid/expired code), 409
      * (already verified), 502 (Mojang lookup failed) and any other non-200
      * are all expected, silent-skip outcomes here, not errors -- the
      * backend deliberately never distinguishes why a code failed
@@ -187,7 +230,13 @@ public class BackendClient {
         return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(resp -> json(req, resp));
     }
 
+    private static TryLater tryLater(HttpRequest req, HttpResponse<String> resp) {
+        return new TryLater("HTTP " + resp.statusCode() + " from " + req.uri().getPath(),
+            resp.headers().firstValue("Retry-After").orElse(null));
+    }
+
     private static JsonObject json(HttpRequest req, HttpResponse<String> resp) {
+        if (resp.statusCode() == 429 || resp.statusCode() == 503) throw tryLater(req, resp);
         if (resp.statusCode() != 200) {
             throw new IllegalStateException("HTTP " + resp.statusCode() + " from " + req.uri().getPath());
         }

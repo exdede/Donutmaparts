@@ -5,6 +5,7 @@ import dev.exdede.donutmaparts.config.Configs;
 import dev.exdede.donutmaparts.debug.DebugLog;
 import dev.exdede.donutmaparts.net.BackendClient;
 import dev.exdede.donutmaparts.net.HwidProvider;
+import dev.exdede.donutmaparts.queue.Uploader;
 import dev.exdede.donutmaparts.server.ServerDetector;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -30,6 +31,12 @@ public final class UploadSession {
     public boolean isRestricted() { return state.isRestricted(); }
     public String tokenOrNull() { return state.token(); }
     public BackendClient clientOrNull() { return state.client(); }
+    public Visit visit() { return state.current(); }
+
+    /** Null while nothing may be uploaded: no session, or capturing switched off. */
+    public Uploader.Target uploadTargetOrNull() {
+        return state.uploadTarget(Configs.General.ENABLED.getBooleanValue(), brandHintOrNull());
+    }
 
     /**
      * Cached at join time from the same ServerDetector.isDonutAddress() check
@@ -66,7 +73,7 @@ public final class UploadSession {
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(DonutMapartsMod.MOD_ID);
         String hwid = HwidProvider.hwidHash(configDir);
         BackendClient bc = new BackendClient(Configs.General.BACKEND_URL);
-        state.useClient(bc);
+        state.startLogin(bc);
         String version = modVersion();
         bc.challenge()
             // Async: joinServer is a blocking call to Mojang and must stay off the game thread.
@@ -104,6 +111,7 @@ public final class UploadSession {
                     DebugLog.http("dropped a late handshake answer: the player left that server");
                     return null;
                 }
+                state.loginFailed(visit);
                 if (e instanceof BackendClient.DeviceMismatch || e.getCause() instanceof BackendClient.DeviceMismatch) {
                     DebugLog.security("handshake refused: account registered to a different device");
                     mc.execute(() -> {

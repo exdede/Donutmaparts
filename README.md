@@ -133,7 +133,8 @@ nothing to click. Duplicates are skipped server-side and the mod never sends
 anything it should not.
 
 Uploading is on by default. Turn off **General > Enabled** if you only want
-previews and tracking; both keep working without it.
+previews and tracking; both keep working without it. Auto collect (below) stops
+with it.
 
 ## Account linking and collections
 
