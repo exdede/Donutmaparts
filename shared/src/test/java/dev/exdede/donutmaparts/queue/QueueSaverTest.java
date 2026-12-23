@@ -75,13 +75,13 @@ class QueueSaverTest {
     }
 
     @Test
-    void uploadedAndRefusedMapsLeaveTheFile() {
+    void uploadedMapsLeaveTheFileAndRefusedOnesStay() {
         for (int id = 1; id <= 3; id++) queue.enqueue(UploadQueueTest.cap(id));
         saver.saveNow();
         queue.onBatchResult(queue.takeBatch(1), true);
         queue.onRefused(queue.takeBatch(1));
         saver.saveNow();
-        assertEquals(List.of(3), onDisk());
+        assertEquals(List.of(2, 3), onDisk());
     }
 
     @Test

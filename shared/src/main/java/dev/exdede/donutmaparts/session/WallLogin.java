@@ -56,6 +56,8 @@ final class WallLogin {
             .thenApplyAsync(challenge ->
                 state.isCurrent(visit) && callbacks.proveSession().test(challenge) ? challenge : null)
             .exceptionally(e -> {
+                // Without the proof a new PC is refused for good, so a busy wall is asked again.
+                if (number < MAX_TRIES && BackendClient.isTemporary(e)) throw asCompletion(e);
                 log.accept("no session challenge, handshaking without proof: " + e.getMessage());
                 return null;
             })
@@ -95,6 +97,10 @@ final class WallLogin {
                 }
                 return null;
             });
+    }
+
+    private static CompletionException asCompletion(Throwable e) {
+        return e instanceof CompletionException already ? already : new CompletionException(e);
     }
 
     private void retry(int number, int visit, BackendClient wall, Player player, Callbacks callbacks) {

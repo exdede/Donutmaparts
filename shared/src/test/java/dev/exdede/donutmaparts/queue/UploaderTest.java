@@ -136,13 +136,16 @@ class UploaderTest {
     }
 
     @Test
-    void aMapTheWallCallsABadRequestDoesNotComeBack() throws Exception {
+    void mapsTheWallCallsABadRequestAreKeptForTheNextLaunch() throws Exception {
         status = 400;
         for (int id = 1; id <= 2; id++) queue.enqueue(UploadQueueTest.cap(id));
         uploader.flushIfDue(1, 0);
         assertTrue(filed.tryAcquire(2, 10, TimeUnit.SECONDS), "both halves are filed");
         assertEquals(3, requests.size(), "together, then one by one");
-        assertTrue(queue.unconfirmed().isEmpty(), "nothing to save for the next launch");
+        assertEquals(2, queue.unconfirmed().size(), "a broken wall must not cost the maps");
+        now += 3_600_000;
+        uploader.flushIfDue(1, 0);
+        assertEquals(3, requests.size(), "not sent again in this launch");
         assertFalse(cache.contains(UploadQueueTest.cap(1).hashHex()));
         assertEquals(List.of(), onWall);
     }

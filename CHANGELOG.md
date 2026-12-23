@@ -20,9 +20,8 @@
   skipped.
 - Maps waiting to upload are saved while you play, about every 30 seconds, so a
   crash loses less. The mod keeps up to 2,000 of them and drops the oldest
-  first. One damaged entry no longer throws away the whole list, a list that
-  cannot be read is kept under another name, and a map the wall refuses as
-  invalid no longer stays in the list for every launch.
+  first. One damaged entry no longer throws away the whole list, and a list
+  that cannot be read is kept under another name.
 - Turning off **General > Enabled** while you play now also stops maps that are
   still waiting to upload, and auto collect. Before, that took a rejoin.
 

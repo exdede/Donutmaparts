@@ -30,6 +30,7 @@ class WallLoginTest {
     private HttpServer server;
     private volatile int handshakeStatus = 200;
     private volatile int statusStatus = 200;
+    private volatile int challengeStatus = 404;
     private volatile String retryAfter;
     private volatile boolean restricted;
     /** When set, the handshake is only answered once this opens. */
@@ -57,7 +58,7 @@ class WallLoginTest {
         server.createContext("/api/mod/handshake", ex -> {
             ex.getRequestBody().readAllBytes();
             if (ex.getRequestURI().getPath().endsWith("/challenge")) {
-                answer(ex, 404, "{}");
+                answer(ex, challengeStatus, "{\"server_id\":\"c\",\"challenge\":\"c\"}");
                 return;
             }
             handshakes.incrementAndGet();
@@ -209,6 +210,23 @@ class WallLoginTest {
         for (int i = 0; i < 1_000 && deviceNotices.get() == 0; i++) Thread.sleep(10);
         assertEquals(1, deviceNotices.get());
         assertEquals(0, restrictedNotices.get());
+    }
+
+    @Test
+    void aBusyChallengeIsTriedAgainInsteadOfLoggingInWithoutProof() throws Exception {
+        challengeStatus = 503;
+        handshakeStatus = 403; // what a new PC gets without the proof
+        join();
+        see(1);
+        Waiting second = nextTry();
+        assertEquals(0, handshakes.get());
+        assertEquals(0, deviceNotices.get());
+
+        challengeStatus = 200;
+        handshakeStatus = 200;
+        second.task().run();
+        awaitLog("status ok");
+        assertEquals(List.of(1), captured());
     }
 
     @Test

@@ -226,11 +226,11 @@ class UploadQueueTest {
     }
 
     @Test
-    void aRefusedMapIsNotKept() {
+    void aRefusedMapIsKeptButNotSentAgain() {
         queue.enqueue(cap(1));
         queue.onRefused(queue.takeBatch(100));
         assertEquals(CaptureState.FAILED, queue.stateOf(1));
-        assertTrue(queue.unconfirmed().isEmpty());
+        assertEquals(1, queue.unconfirmed().size());
         now += 3_600_000;
         assertTrue(queue.takeBatch(100).isEmpty());
     }

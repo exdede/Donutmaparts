@@ -122,9 +122,16 @@ public class UploadQueue {
         }
     }
 
-    /** The wall will never take these. They are not kept for another launch either. */
+    /**
+     * The wall calls the request invalid. That may be the wall's own fault, so
+     * the maps are kept for the next launch, but not sent again in this one.
+     */
     public synchronized void onRefused(List<MapCapture> batch) {
-        for (MapCapture c : batch) finish(c, CaptureState.FAILED);
+        for (MapCapture c : batch) {
+            if (!inFlight.remove(c)) continue;
+            states.put(c.mapId(), CaptureState.FAILED);
+            failed.add(c);
+        }
     }
 
     private void finish(MapCapture c, CaptureState state) {
