@@ -212,7 +212,8 @@ Want a mapart of yours off the wall? Contact me via
 
 ## Building from source
 
-One self-contained Gradle build per Minecraft version, under `versions/`:
+One Gradle build per Minecraft version, under `versions/`. Files that are the
+same for every version live once in `shared/`, and each build includes them:
 
 | Directory | Minecraft | JDK | Mappings |
 | --- | --- | --- | --- |
@@ -236,8 +237,10 @@ Why the split: Minecraft 26.1 is the first unobfuscated release, so Fabric
 stopped publishing Yarn and Intermediary after 1.21.11. Builds for 26.1 and
 later use Mojang's own names and the non-remapping `net.fabricmc.fabric-loom`
 plugin, which is not compatible with the 1.21.11 build in the same Gradle
-project. The pure-logic classes and their unit tests are identical across all
-five, since they import nothing from Minecraft.
+project. The pure-logic classes and their unit tests sit in `shared/`, since they
+import nothing from Minecraft. When a shared file has to differ for one version,
+move it back into each `versions/<version>/src`: the same class in both places
+fails the build.
 
 ## Changelog
 

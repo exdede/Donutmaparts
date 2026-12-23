@@ -26,6 +26,17 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Files that are the same for every Minecraft version live once in /shared.
+sourceSets {
+    main {
+        java.srcDir '../../shared/src/main/java'
+        resources.srcDir '../../shared/src/main/resources'
+    }
+    test {
+        java.srcDir '../../shared/src/test/java'
+    }
+}
+
 test {
     useJUnitPlatform()
 }
