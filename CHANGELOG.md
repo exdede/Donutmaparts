@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.6.0
+
+### Minecraft 26.4
+
+- New build for Minecraft 26.4 and 26.4.1 (malilib 0.31.1). Mod Menu for 26.4
+  is still a beta, 22.0.0-rc.3.
+
+### Map preview
+
+- The side panel now also shows in your own inventory.
+- A shorter settings page: sizes, margins, colors and the wall delay are gone and
+  keep their default values.
+- Wall pictures show up faster. The mod connects to the wall as soon as you
+  open a chest or the auction house, and starts loading a picture the moment
+  you hover a map instead of after a short wait.
+- A map a moderator hid from the wall now says "Hidden by moderator" under
+  its picture.
+
+### Tracking
+
+- Fewer switches: chests, ender chests and shulker boxes share one, and the
+  auction house and your Orders share another.
+- New DonutSMP maps have negative IDs. You can now track those too.
+
+### Uploads
+
+- Maps upload within about 5 seconds instead of waiting up to 30.
+- One map the wall refuses no longer holds back the others sent with it.
+
+- Moving to a new PC no longer locks your account for 3 days. The mod asks
+  Mojang to confirm the account is yours, the same check every server does
+  when you log in, and the account moves to the new PC right away. Your
+  login token only goes to Mojang, never to the wall.
+- If the account is still registered to another PC, the chat now says so
+  and tells you it moves here once the old PC has been idle for 3 days.
+  Before, uploads just stopped without a word.
+
+### Settings
+
+- A Discord button next to the tabs in the settings screen. It shows the
+  invite link and asks before opening it in your browser.
+
 ## 0.5.0
 
 ### Tracking groups

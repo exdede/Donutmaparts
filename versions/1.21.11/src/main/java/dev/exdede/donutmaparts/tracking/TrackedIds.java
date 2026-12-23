@@ -19,8 +19,9 @@ public final class TrackedIds {
     /**
      * Parses user typed or pasted text into map IDs. Accepts newline, comma,
      * semicolon and whitespace separators in any mix, tolerates a leading '#',
-     * and silently drops anything that is not a non negative int. Duplicates
-     * are collapsed, first occurrence wins.
+     * and silently drops anything that is not an int. Negative IDs are real:
+     * DonutSMP passed 2^31 maps, so its newest ones wrapped around.
+     * Duplicates are collapsed, first occurrence wins.
      */
     public static List<Integer> parseIds(String raw) {
         List<Integer> out = new ArrayList<>();
@@ -76,8 +77,10 @@ public final class TrackedIds {
         String text = token.trim();
         if (text.startsWith("#")) text = text.substring(1);
         if (text.isEmpty()) return null;
-        // Digits only, which is also what rejects negatives and stray signs.
-        for (int i = 0; i < text.length(); i++) {
+        int first = text.startsWith("-") ? 1 : 0;
+        if (first == text.length()) return null;
+        // Digits only after that, which is also what rejects a stray plus.
+        for (int i = first; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c < '0' || c > '9') return null;
         }

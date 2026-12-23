@@ -10,9 +10,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -22,6 +25,13 @@ import java.util.concurrent.CompletableFuture;
  */
 public class BackendClient {
     public record ItemResult(int mapId, String status) {}
+
+    /** The handshake was refused because another device holds this account (HTTP 403). */
+    public static final class DeviceMismatch extends RuntimeException {
+        public DeviceMismatch() {
+            super("account registered to a different device", null, false, false);
+        }
+    }
 
     private final String baseUrl;
     private final HttpClient http;
@@ -33,18 +43,58 @@ public class BackendClient {
             .build();
     }
 
-    public CompletableFuture<String> handshake(String minecraftUuid, String ign, String hwidHash, String modVersion) {
+    /**
+     * A single-use server id for the Mojang session proof: the game joins it
+     * with Mojang, and the backend asks Mojang who did. Fails on a backend
+     * that predates the proof, and the caller then handshakes without one.
+     */
+    public CompletableFuture<String> challenge() {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/handshake/challenge"))
+            .timeout(Duration.ofSeconds(15))
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build();
+        return send(req).thenApply(json -> {
+            String challenge = json.get("challenge").getAsString();
+            if (!challenge.matches("[0-9a-f]{40}")) throw new IllegalStateException("malformed challenge");
+            return challenge;
+        });
+    }
+
+    /**
+     * The server id the game joins for a challenge: a hash of it under our own
+     * label, never the challenge itself. A backend that could pick the exact
+     * server id could hand out a real server's login hash and log in there as
+     * the player. The backend computes the same value for Mojang's hasJoined.
+     */
+    public static String proofServerId(String challenge) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-1")
+                .digest(("donutmaparts-proof:" + challenge).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** mojangChallenge is null when the session proof was not made. */
+    public CompletableFuture<String> handshake(String minecraftUuid, String ign, String hwidHash, String modVersion,
+                                               String mojangChallenge) {
         JsonObject body = new JsonObject();
         body.addProperty("minecraft_uuid", minecraftUuid);
         body.addProperty("ign", ign);
         body.addProperty("hwid_hash", hwidHash);
         body.addProperty("mod_version", modVersion);
+        if (mojangChallenge != null) body.addProperty("mojang_challenge", mojangChallenge);
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/handshake"))
             .timeout(Duration.ofSeconds(15))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build();
-        return send(req).thenApply(json -> json.get("api_token").getAsString());
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            .thenApply(resp -> {
+                if (resp.statusCode() == 403) throw new DeviceMismatch();
+                return json(req, resp).get("api_token").getAsString();
+            });
     }
 
     public CompletableFuture<Boolean> status(String apiToken, String modVersion) {
@@ -134,12 +184,13 @@ public class BackendClient {
     }
 
     private CompletableFuture<JsonObject> send(HttpRequest req) {
-        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
-            .thenApply(resp -> {
-                if (resp.statusCode() != 200) {
-                    throw new IllegalStateException("HTTP " + resp.statusCode() + " from " + req.uri().getPath());
-                }
-                return JsonParser.parseString(resp.body()).getAsJsonObject();
-            });
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(resp -> json(req, resp));
+    }
+
+    private static JsonObject json(HttpRequest req, HttpResponse<String> resp) {
+        if (resp.statusCode() != 200) {
+            throw new IllegalStateException("HTTP " + resp.statusCode() + " from " + req.uri().getPath());
+        }
+        return JsonParser.parseString(resp.body()).getAsJsonObject();
     }
 }

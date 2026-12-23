@@ -5,6 +5,7 @@ import dev.exdede.donutmaparts.capture.MapCaptureTracker;
 import dev.exdede.donutmaparts.config.Configs;
 import dev.exdede.donutmaparts.config.gui.GuiConfig;
 import dev.exdede.donutmaparts.debug.DebugLog;
+import dev.exdede.donutmaparts.preview.MapPreviewGate;
 import dev.exdede.donutmaparts.preview.MapPreviewRenderer;
 import dev.exdede.donutmaparts.preview.MapPreviewTextures;
 import dev.exdede.donutmaparts.preview.MapPreviewTooltipComponent;
@@ -107,6 +108,7 @@ public class DonutMapartsMod implements ClientModInitializer {
                     client.player.sendOverlayMessage(Component.literal("Map preview " + (on ? "on" : "off")));
                 }
             }
+            if (MapPreviewGate.containerJustOpened(client)) MapPreviewTextures.INSTANCE.warm();
             if (MapTracker.INSTANCE != null) {
                 MapTracker.INSTANCE.tickScreen(client);
             }
@@ -138,6 +140,14 @@ public class DonutMapartsMod implements ClientModInitializer {
         if (!queue.shouldFlush(minItems, intervalMillis)) return;
         List<MapCapture> batch = queue.takeBatch(100);
         if (batch.isEmpty()) return;
+        upload(session, queue, batch);
+    }
+
+    private void upload(UploadSession session, UploadQueue queue, List<MapCapture> batch) {
+        if (session.clientOrNull() == null) {
+            queue.onBatchResult(batch, false);
+            return;
+        }
         DebugLog.http("uploading batch of " + batch.size());
         session.clientOrNull().uploadBatch(session.tokenOrNull(), batch, session.brandHintOrNull())
             .thenAccept(results -> {
@@ -165,6 +175,14 @@ public class DonutMapartsMod implements ClientModInitializer {
             })
             .exceptionally(e -> {
                 DebugLog.http("batch failed: " + e.getMessage());
+                // The backend refuses a whole request over one bad map, so
+                // halve it until only that map is left out.
+                if (batch.size() > 1 && String.valueOf(e.getMessage()).contains("HTTP 400")) {
+                    int half = batch.size() / 2;
+                    upload(session, queue, List.copyOf(batch.subList(0, half)));
+                    upload(session, queue, List.copyOf(batch.subList(half, batch.size())));
+                    return null;
+                }
                 queue.onBatchResult(batch, false);
                 persistFailed(queue);
                 return null;

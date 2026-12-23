@@ -17,7 +17,7 @@ public final class MapPreviewTooltipComponent implements ClientTooltipComponent 
 
     public MapPreviewTooltipComponent(MapPreviewTooltipData data) {
         this.box = MapPreviewRenderer.resolve(Minecraft.getInstance(), data.mapId(),
-            Configs.Preview.TOOLTIP_SIZE.getIntegerValue(), 0);
+            Configs.Preview.TOOLTIP_SIZE, 0);
     }
 
     @Override

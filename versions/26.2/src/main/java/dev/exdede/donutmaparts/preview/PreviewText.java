@@ -35,10 +35,13 @@ public final class PreviewText {
     /**
      * Credit line for a picture that came from the wall rather than from the
      * server, or null. Doubles as a heads-up that it is the last captured
-     * state, not necessarily what the map looks like right now.
+     * state, not necessarily what the map looks like right now. A picture a
+     * moderator hid as junk always says so, with the credit on or off.
      */
-    public static String credit(Source source, boolean enabled) {
-        return enabled && source == Source.WALL ? "via exdede.xyz/maparts" : null;
+    public static String credit(Source source, boolean enabled, boolean hidden) {
+        if (source != Source.WALL) return null;
+        if (hidden) return "Hidden by moderator";
+        return enabled ? "via exdede.xyz/maparts" : null;
     }
 
     /** Placeholder text drawn in place of a picture, or null when there is a picture. */

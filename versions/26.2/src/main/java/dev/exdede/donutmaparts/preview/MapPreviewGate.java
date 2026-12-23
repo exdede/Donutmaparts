@@ -16,7 +16,18 @@ import org.lwjgl.glfw.GLFW;
  * wall fallback is tied to DonutSMP (see remoteAllowed).
  */
 public final class MapPreviewGate {
+    private static Object lastScreen;
+
     private MapPreviewGate() {}
+
+    /** True on the tick a container screen opens in which the wall could be asked for pictures. */
+    public static boolean containerJustOpened(Minecraft mc) {
+        Object screen = mc.gui.screen();
+        if (screen == lastScreen) return false;
+        lastScreen = screen;
+        return screen instanceof AbstractContainerScreen<?>
+            && Configs.Preview.PREVIEW_ENABLED.getBooleanValue() && remoteAllowed(mc);
+    }
 
     public static boolean active(Minecraft mc) {
         if (mc == null || !Configs.Preview.PREVIEW_ENABLED.getBooleanValue()) return false;

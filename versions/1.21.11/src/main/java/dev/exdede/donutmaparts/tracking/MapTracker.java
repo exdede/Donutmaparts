@@ -235,7 +235,7 @@ public final class MapTracker {
      * during this screen opening" is what keeps a slot glowing after auto remove
      * has already pulled the ID out of the list. Also gated on the scope cached
      * by the last tickScreen() call, so a disallowed GUI category (e.g.
-     * TRACK_SHULKER_BOX off) suppresses the highlight the same way it already
+     * TRACK_STORAGE off) suppresses the highlight the same way it already
      * suppresses the sound/toast alert -- without threading screen context
      * through this per-slot, per-frame call.
      */
@@ -314,10 +314,8 @@ public final class MapTracker {
 
     private static boolean isScopeAllowed(TrackingScope scope) {
         return switch (scope) {
-            case CHEST -> Configs.Tracking.TRACK_CHEST.getBooleanValue();
-            case ENDER_CHEST -> Configs.Tracking.TRACK_ENDER_CHEST.getBooleanValue();
-            case SHULKER_BOX -> Configs.Tracking.TRACK_SHULKER_BOX.getBooleanValue();
-            case AUCTION_HOUSE -> Configs.Tracking.TRACK_AUCTION_HOUSE.getBooleanValue();
+            case CHEST, ENDER_CHEST, SHULKER_BOX -> Configs.Tracking.TRACK_STORAGE.getBooleanValue();
+            case AUCTION_HOUSE -> Configs.Tracking.TRACK_AUCTION_AND_ORDERS.getBooleanValue();
             case OTHER -> Configs.Tracking.TRACK_OTHER.getBooleanValue();
         };
     }

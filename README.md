@@ -62,9 +62,10 @@ There is one build per Minecraft version. Take the one that matches your game:
 | 26.1 to 26.1.2 | `+26.1.2.jar` | 25 |
 | 26.2 | `+26.2.jar` | 25 |
 | 26.3 | `+26.3.jar` | 25 |
+| 26.4 and 26.4.1 | `+26.4.1.jar` | 25 |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) 0.19.0 or newer for your
-   Minecraft version.
+   Minecraft version (0.20.0 or newer for 26.4).
 2. Drop these into your `mods` folder, all for the same Minecraft version:
    - DonutMaparts
    - [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api)
@@ -104,8 +105,8 @@ Tracking works on any server and in singleplayer, and keeps working with
 uploads turned off. It sends nothing anywhere. Your list never leaves your
 client.
 
-Want alerts only for certain containers? Flip off chest, ender chest, shulker
-box, Auction House or "other" individually in the Tracking tab. All five
+Want alerts only for certain containers? Flip off storage, the
+Auction House and Orders, or "other" in the Tracking tab. All three
 start on, so nothing changes until you narrow it yourself.
 
 ## Map preview
@@ -166,10 +167,8 @@ Open the config two ways:
 | Alert sound enabled | on | Play a sound on a match |
 | Alert sound | Pling | Pling, Bell, XP Pickup, Level Up, Anvil Land or Arrow Hit |
 | Tracking toasts | on | Show a toast on a match, independent of the upload toasts above |
-| Track: plain chest | on | Alert for matches found in a plain chest |
-| Track: ender chest | on | Alert for matches found in your ender chest |
-| Track: shulker box | on | Alert for matches found in a shulker box |
-| Track: Auction House | on | Alert for matches found in the Auction House |
+| Track storage | on | Alert for matches in chests, ender chests and shulker boxes |
+| Track Auction House and Orders | on | Alert for matches in the Auction House and in Orders |
 | Track: other | on | Alert for matches found in any other container |
 | Auto collect | off | Add newly seen maps to your online collection while on DonutSMP (needs a linked account) |
 
@@ -181,19 +180,11 @@ Open the config two ways:
 | Preview mode | Inside tooltip | Inside tooltip, side panel, or both |
 | Trigger | Always | Always, or only while holding Shift, Ctrl or Alt |
 | Scope | All inventories | All inventories, containers only, or Auction House only |
-| Tooltip size | 64 | Picture size inside the tooltip, 32 to 256 GUI pixels (128 = one map pixel per GUI pixel) |
-| Panel size | 128 | Picture size in the side panel, 32 to 512. Shrinks automatically when there is no room |
 | Panel position | Right of GUI | Left/right/above/below the GUI, any screen corner, or follow the cursor. Flips sides when there is no room |
-| Panel margin | 6 | Gap between the panel and the GUI, cursor or screen edge |
-| Panel padding | 4 | Space between the panel frame and the picture |
 | Frame | Map paper | Vanilla map paper (like an item frame), flat border, or none |
-| Flat border color / thickness | gray, 1 | ARGB color and 1 to 8 pixels |
-| Background color | near black | Shows through transparent map pixels and around the panel |
 | Label | None | Nothing, the map ID, or the map ID plus where the picture came from |
-| Label color | light gray | ARGB color of the label |
 | Hide map markers | on | Hide player arrows and banners on the preview |
 | Wall fallback | on | Show the newest wall capture when your game has no data for the map |
-| Wall fallback wait | 1000 ms | How long to wait for the server to send the map before asking the wall |
 | Wall fallback only on DonutSMP | on | Map IDs from other servers would match the wrong art |
 | Wall credit | on | Mark wall pictures "via exdede.xyz/maparts", since they may be older than the map in game |
 | Show placeholder | on | "No preview" box when there is no picture, instead of nothing |
@@ -229,12 +220,13 @@ One self-contained Gradle build per Minecraft version, under `versions/`:
 | `versions/26.1` | 26.1.2 | 25 | Mojang official |
 | `versions/26.2` | 26.2 | 25 | Mojang official |
 | `versions/26.3` | 26.3 | 25 | Mojang official |
+| `versions/26.4` | 26.4.1 | 25 | Mojang official |
 
 ```bash
 cd versions/1.21.11
 JAVA_HOME=/path/to/jdk-21 ./gradlew build
 
-cd versions/26.3
+cd versions/26.4
 JAVA_HOME=/path/to/jdk-25 ./gradlew build
 ```
 
@@ -245,7 +237,7 @@ stopped publishing Yarn and Intermediary after 1.21.11. Builds for 26.1 and
 later use Mojang's own names and the non-remapping `net.fabricmc.fabric-loom`
 plugin, which is not compatible with the 1.21.11 build in the same Gradle
 project. The pure-logic classes and their unit tests are identical across all
-four, since they import nothing from Minecraft.
+five, since they import nothing from Minecraft.
 
 ## Changelog
 

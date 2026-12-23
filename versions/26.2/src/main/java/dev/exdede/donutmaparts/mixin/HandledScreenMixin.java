@@ -47,7 +47,9 @@ public class HandledScreenMixin {
     @Shadow @Final protected int imageWidth;
     @Shadow @Final protected int imageHeight;
 
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    // Not extractRenderState: screens with a recipe book, the survival inventory among them,
+    // skip that one and call extractContents directly.
+    @Inject(method = "extractContents", at = @At("TAIL"))
     private void donutmaparts$previewPanel(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
         try {
             PreviewOptions.Mode mode = (PreviewOptions.Mode) Configs.Preview.PREVIEW_MODE.getOptionListValue();
@@ -61,9 +63,9 @@ public class HandledScreenMixin {
                 (PreviewOptions.PanelPosition) Configs.Preview.PANEL_POSITION.getOptionListValue();
             int screenW = context.guiWidth();
             int screenH = context.guiHeight();
-            int margin = Configs.Preview.PANEL_MARGIN.getIntegerValue();
-            int padding = Configs.Preview.PANEL_PADDING.getIntegerValue();
-            int size = Configs.Preview.PANEL_SIZE.getIntegerValue();
+            int margin = Configs.Preview.PANEL_MARGIN;
+            int padding = Configs.Preview.PANEL_PADDING;
+            int size = Configs.Preview.PANEL_SIZE;
             MapPreviewRenderer.Box box = MapPreviewRenderer.resolve(mc, mapId, size, padding);
             if (box == null) return;
             // Shrink to the room actually available, so a big panel at a high
