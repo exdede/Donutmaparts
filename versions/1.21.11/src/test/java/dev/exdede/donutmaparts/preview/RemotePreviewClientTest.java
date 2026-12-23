@@ -80,6 +80,31 @@ class RemotePreviewClientTest {
         assertThrows(ExecutionException.class, () -> new RemotePreviewClient(baseUrl).fetchPng(10).get());
     }
 
+    // DonutSMP's newest maps have negative ids, and the wall stores them that way.
+    @Test
+    void asksForANegativeIdAsItIs() throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
+        respond("/api/mod/map-preview/", 404, "{\"error\":\"not found\"}".getBytes(StandardCharsets.UTF_8));
+        respond("/api/mod/map-preview/-1671866936", 200, png);
+        assertArrayEquals(png, new RemotePreviewClient(baseUrl).fetchPng(-1671866936).get().orElseThrow().png());
+    }
+
+    @Test
+    void splitsNegativeIdsAsTheyAre() throws Exception {
+        var sent = new java.util.concurrent.atomic.AtomicReference<String>();
+        byte[] answer = "{\"groups\":[{\"imageId\":3,\"ids\":[-1671866936]}],\"removed\":[],\"unknown\":[-5]}".getBytes(StandardCharsets.UTF_8);
+        server.createContext("/api/mod/map-groups", ex -> {
+            sent.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            ex.sendResponseHeaders(200, answer.length);
+            ex.getResponseBody().write(answer);
+            ex.close();
+        });
+        RemotePreviewClient.Split split = new RemotePreviewClient(baseUrl).splitByArt(java.util.List.of(-1671866936, -5)).get();
+        assertEquals("{\"ids\":[-1671866936,-5]}", sent.get());
+        assertEquals(java.util.List.of(-1671866936), split.groups().get(0).ids());
+        assertEquals(java.util.List.of(-5), split.unknown());
+    }
+
     @Test
     void splitsIdsByArt() throws Exception {
         respond("/api/mod/map-groups", 200,

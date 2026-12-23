@@ -53,7 +53,7 @@ public class RemotePreviewClient {
      * wall took down completes exceptionally with RemovedFromWall.
      */
     public CompletableFuture<Optional<Picture>> fetchPng(int mapId) {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/map-preview/" + Integer.toUnsignedString(mapId)))
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/map-preview/" + mapId))
             .timeout(Duration.ofSeconds(10))
             .GET()
             .build();
@@ -95,7 +95,7 @@ public class RemotePreviewClient {
      */
     public CompletableFuture<Split> splitByArt(List<Integer> ids) {
         JsonArray arr = new JsonArray();
-        for (Integer id : ids) arr.add(Integer.toUnsignedLong(id));
+        for (Integer id : ids) arr.add(id);
         JsonObject body = new JsonObject();
         body.add("ids", arr);
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/map-groups"))
@@ -117,7 +117,7 @@ public class RemotePreviewClient {
 
     private static List<Integer> ints(JsonArray arr) {
         List<Integer> out = new ArrayList<>();
-        for (JsonElement e : arr) out.add((int) e.getAsLong());
+        for (JsonElement e : arr) out.add(e.getAsInt());
         return out;
     }
 }
