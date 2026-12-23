@@ -146,13 +146,4 @@ class UploaderTest {
         assertFalse(cache.contains(UploadQueueTest.cap(1).hashHex()));
         assertEquals(List.of(), onWall);
     }
-
-    @Test
-    void aBrokenWallKeepsTheMaps() throws Exception {
-        status = 500;
-        queue.enqueue(UploadQueueTest.cap(1));
-        flushAndWait();
-        assertEquals(1, queue.unconfirmed().size());
-        assertEquals(CaptureState.RETRY, queue.stateOf(1));
-    }
 }

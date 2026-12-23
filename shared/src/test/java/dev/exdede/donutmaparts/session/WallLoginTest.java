@@ -172,7 +172,7 @@ class WallLoginTest {
         }
         awaitLog("login failed: ");
         assertTrue(timer.isEmpty());
-        assertTrue(total < 3_600_000);
+        assertTrue(total > 1_800_000 && total < 3_600_000, "somewhere between half an hour and an hour");
         assertEquals(Visit.Login.NONE, state.current().login());
         assertEquals(List.of(), captured());
     }

@@ -22,7 +22,7 @@
   crash loses less. The mod keeps up to 2,000 of them and drops the oldest
   first. One damaged entry no longer throws away the whole list, a list that
   cannot be read is kept under another name, and a map the wall refuses as
-  invalid is not sent again at every launch.
+  invalid no longer stays in the list for every launch.
 - Turning off **General > Enabled** while you play now also stops maps that are
   still waiting to upload, and auto collect. Before, that took a rejoin.
 
