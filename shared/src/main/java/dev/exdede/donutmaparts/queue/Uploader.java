@@ -94,6 +94,8 @@ public final class Uploader {
                     queue.onRefused(batch);
                 } else if (later != null) {
                     queue.onTryLater(batch, later.retryAfterMillis());
+                } else if (BackendClient.isUnreachable(e)) {
+                    queue.onTryLater(batch, 0);
                 } else {
                     queue.onBatchResult(batch, false);
                 }

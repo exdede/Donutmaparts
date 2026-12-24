@@ -9,11 +9,9 @@
   down at that moment, the mod tries to log in again for about 45 minutes and
   holds up to 512 maps meanwhile. Before, nothing was captured until you
   rejoined.
-- When the wall answers that it is busy or down, the mod keeps your maps and
-  sends them later. This does not cover everything yet: today the wall also
-  turns maps down one by one when you send too many in a minute or while uploads
-  are switched off, and those maps are still lost until you see them again after
-  a restart. That part needs a change on the website.
+- When the wall is busy, down or can't be reached, the mod keeps your maps and
+  keeps trying, at most every 5 minutes, until it takes them. Before, it gave up
+  after about 8 minutes and those maps waited for the next game start.
 - Auto collect tries again when the wall is busy or a request fails, and one
   map that keeps failing does not hold up the others. A map nobody had seen
   before is now added to your collection once its upload is done. Before, it was

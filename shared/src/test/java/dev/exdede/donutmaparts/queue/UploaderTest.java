@@ -106,6 +106,59 @@ class UploaderTest {
         refusedThenTaken(429);
     }
 
+    /** Asks again after the longest wait, far more often than a map may fail. */
+    void keepsTryingUntilTheWallIsBack() throws Exception {
+        queue.enqueue(UploadQueueTest.cap(1));
+        for (int attempt = 0; attempt < 12; attempt++) {
+            flushAndWait();
+            assertEquals(CaptureState.RETRY, queue.stateOf(1));
+            now += 300_000;
+        }
+    }
+
+    @Test
+    void aWallThatIsDownIsAskedUntilItIsBack() throws Exception {
+        for (int down : new int[] {502, 504, 522}) {
+            status = down;
+            keepsTryingUntilTheWallIsBack();
+            status = 200;
+            flushAndWait();
+            assertTrue(queue.unconfirmed().isEmpty(), "sent once the wall was back from " + down);
+        }
+        assertEquals(39, requests.size());
+    }
+
+    @Test
+    void noConnectionIsTriedUntilThereIsOne() throws Exception {
+        int port = server.getAddress().getPort();
+        server.stop(0);
+        keepsTryingUntilTheWallIsBack();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        server.createContext("/api/mod/upload-batch", ex -> {
+            byte[] out = "{\"results\":[{\"minecraft_map_id\":1,\"status\":\"uploaded\"}]}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        server.start();
+        flushAndWait();
+        assertTrue(queue.unconfirmed().isEmpty());
+    }
+
+    @Test
+    void aMapTheWallBreaksOnStillStopsAfterFiveTries() throws Exception {
+        status = 500;
+        queue.enqueue(UploadQueueTest.cap(1));
+        for (int attempt = 0; attempt < 5; attempt++) {
+            flushAndWait();
+            now += 300_000;
+        }
+        assertEquals(CaptureState.FAILED, queue.stateOf(1));
+        uploader.flushIfDue(1, 0);
+        assertEquals(5, requests.size());
+        assertEquals(1, queue.unconfirmed().size(), "kept for the next launch");
+    }
+
     @Test
     void todaysPerMapAnswersAreFiledAsBefore() throws Exception {
         answerFor = id -> id == 1 ? "uploaded" : id == 2 ? "duplicate" : id == 3 ? "banned_content" : "rejected";

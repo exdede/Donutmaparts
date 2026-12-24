@@ -142,7 +142,7 @@ public class UploadQueue {
     }
 
     /**
-     * The wall is fine but takes no maps right now. Every map is kept, however
+     * The wall takes no maps right now, or is down. Every map is kept, however
      * often this happens, and nothing is sent until the pause is over. The
      * pause is what the wall asked for, but at least the usual backoff.
      */

@@ -66,8 +66,11 @@ public class BackendClient {
 
     /** The wall broke while answering (any 5xx but 503). */
     static final class ServerError extends RuntimeException {
-        ServerError(String message) {
+        private final int status;
+
+        ServerError(String message, int status) {
             super(message, null, false, false);
+            this.status = status;
         }
     }
 
@@ -75,6 +78,16 @@ public class BackendClient {
     public static boolean isTemporary(Throwable e) {
         if (e instanceof CompletionException && e.getCause() != null) e = e.getCause();
         return e instanceof TryLater || e instanceof ServerError || e instanceof IOException;
+    }
+
+    /**
+     * Whether the wall itself never answered: no connection, or something in front of it says it is
+     * down (502, 504, Cloudflare's 520 to 524). A 500 is not one: that request itself may be the reason.
+     */
+    public static boolean isUnreachable(Throwable e) {
+        if (e instanceof CompletionException && e.getCause() != null) e = e.getCause();
+        return e instanceof IOException || (e instanceof ServerError error
+            && (error.status == 502 || error.status == 504 || (error.status >= 520 && error.status <= 524)));
     }
 
     /** How the wall answered one "add this map to my collection". */
@@ -260,7 +273,7 @@ public class BackendClient {
     private static JsonObject json(HttpRequest req, HttpResponse<String> resp) {
         if (resp.statusCode() == 429 || resp.statusCode() == 503) throw tryLater(req, resp);
         String error = "HTTP " + resp.statusCode() + " from " + req.uri().getPath();
-        if (resp.statusCode() >= 500) throw new ServerError(error);
+        if (resp.statusCode() >= 500) throw new ServerError(error, resp.statusCode());
         if (resp.statusCode() != 200) throw new IllegalStateException(error);
         return JsonParser.parseString(resp.body()).getAsJsonObject();
     }
