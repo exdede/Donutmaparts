@@ -5,6 +5,7 @@ import dev.exdede.donutmaparts.config.Configs;
 import dev.exdede.donutmaparts.debug.DebugLog;
 import dev.exdede.donutmaparts.net.BackendClient;
 import dev.exdede.donutmaparts.net.HwidProvider;
+import dev.exdede.donutmaparts.queue.Uploader;
 import dev.exdede.donutmaparts.server.ServerDetector;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
@@ -12,15 +13,20 @@ import net.minecraft.client.network.ServerInfo;
 import net.minecraft.text.Text;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Tracks whether we are on DonutSMP with a valid backend session.
- * Handshake and status run once per server join, off-thread.
+ * The login to the wall runs off-thread, see WallLogin.
  */
 public final class UploadSession {
     public static final UploadSession INSTANCE = new UploadSession();
 
     private final SessionState state = new SessionState();
+    private final WallLogin login = new WallLogin(state, () -> Configs.General.ENABLED.getBooleanValue(),
+        (task, millis) -> CompletableFuture.delayedExecutor(millis, TimeUnit.MILLISECONDS).execute(task),
+        DebugLog::http);
     // Once per game launch: every server switch handshakes again.
     private volatile boolean deviceNoticeShown;
 
@@ -30,6 +36,12 @@ public final class UploadSession {
     public boolean isRestricted() { return state.isRestricted(); }
     public String tokenOrNull() { return state.token(); }
     public BackendClient clientOrNull() { return state.client(); }
+    public Visit visit() { return state.current(); }
+
+    /** Null while nothing may be uploaded: no session, or capturing switched off. */
+    public Uploader.Target uploadTargetOrNull() {
+        return state.uploadTarget(Configs.General.ENABLED.getBooleanValue(), brandHintOrNull());
+    }
 
     /**
      * Cached at join time from the same ServerDetector.isDonutAddress() check
@@ -65,60 +77,22 @@ public final class UploadSession {
         if (uuid == null) return;
         Path configDir = FabricLoader.getInstance().getConfigDir().resolve(DonutMapartsMod.MOD_ID);
         String hwid = HwidProvider.hwidHash(configDir);
-        BackendClient bc = new BackendClient(Configs.General.BACKEND_URL);
-        state.useClient(bc);
-        String version = modVersion();
-        bc.challenge()
-            // Async: joinServer is a blocking call to Mojang and must stay off the game thread.
-            // Skipped once the player has left: the game may be logging in to the next server through Mojang right now.
-            .thenApplyAsync(challenge -> state.isCurrent(visit) && proveSession(mc, challenge) ? challenge : null)
-            .exceptionally(e -> {
-                DebugLog.http("no session challenge, handshaking without proof: " + e.getMessage());
-                return null;
-            })
-            .thenCompose(challenge -> {
-                state.requireCurrent(visit);
-                return bc.handshake(uuid.toString(), ign, hwid, version, challenge);
-            })
-            .thenCompose(token -> {
-                state.acceptToken(visit, token);
-                DebugLog.http("handshake ok");
-                return bc.status(token, version);
-            })
-            .thenAccept(isRestricted -> {
-                state.acceptStatus(visit, isRestricted);
-                if (isRestricted) {
-                    DebugLog.security("status restricted, uploads paused");
-                    mc.execute(() -> {
-                        if (mc.player != null) {
-                            mc.player.sendMessage(
-                                Text.literal("Map uploading is currently disabled"), false);
-                        }
-                    });
-                } else {
-                    DebugLog.http("status ok, session active");
-                }
-            })
-            .exceptionally(e -> {
-                if (!state.isCurrent(visit)) {
-                    DebugLog.http("dropped a late handshake answer: the player left that server");
-                    return null;
-                }
-                if (e instanceof BackendClient.DeviceMismatch || e.getCause() instanceof BackendClient.DeviceMismatch) {
-                    DebugLog.security("handshake refused: account registered to a different device");
-                    mc.execute(() -> {
-                        // Flag set only once the line is really shown, on the client thread.
-                        if (mc.player != null && !deviceNoticeShown) {
-                            deviceNoticeShown = true;
-                            mc.player.sendMessage(Text.literal(DEVICE_NOTICE), false);
-                        }
-                    });
-                    return null;
-                }
-                DebugLog.http("handshake/status failed: " + e.getMessage());
-                // Leave session inactive, uploads simply do not happen.
-                return null;
-            });
+        login.start(visit, new BackendClient(Configs.General.BACKEND_URL),
+            new WallLogin.Player(uuid.toString(), ign, hwid, modVersion()),
+            new WallLogin.Callbacks(
+                challenge -> proveSession(mc, challenge),
+                () -> mc.execute(() -> {
+                    if (mc.player != null) {
+                        mc.player.sendMessage(Text.literal("Map uploading is currently disabled"), false);
+                    }
+                }),
+                () -> mc.execute(() -> {
+                    // Flag set only once the line is really shown, on the client thread.
+                    if (mc.player != null && !deviceNoticeShown) {
+                        deviceNoticeShown = true;
+                        mc.player.sendMessage(Text.literal(DEVICE_NOTICE), false);
+                    }
+                })));
     }
 
     private static final String DEVICE_NOTICE = "DonutMaparts: this account is registered to another PC, "

@@ -13,7 +13,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandlerType;
 import net.minecraft.screen.slot.Slot;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,15 +49,7 @@ public final class MapTracker {
     /** Highlight color of each map matched while open, so the glow keeps its color after auto remove. */
     private final Map<Integer, Integer> matchedColors = new HashMap<>();
 
-    /**
-     * In-memory only, cleared on relaunch. Auto-collection's backend endpoint
-     * is already idempotent (INSERT OR IGNORE), so the only thing local dedup
-     * needs to prevent is re-firing the same request every tick while one
-     * container stays open in one play session -- there is no correctness
-     * reason to persist this across relaunches like SentHashCache does for
-     * the upload pipeline.
-     */
-    private final Set<Integer> autoCollectedThisSession = new HashSet<>();
+    private final AutoCollectLog autoCollectLog = new AutoCollectLog();
 
     /**
      * Cached once per tick, right where the open screen's TrackingScope is
@@ -84,6 +75,11 @@ public final class MapTracker {
             if (mc == null) return;
             boolean trackingEnabled = Configs.Tracking.TRACKING_ENABLED.getBooleanValue();
             boolean autoCollectEnabled = Configs.Tracking.AUTO_COLLECT.getBooleanValue();
+            boolean mayAutoCollect = mayAutoCollect(trackingEnabled, autoCollectEnabled,
+                Configs.General.ENABLED.getBooleanValue(), UploadSession.INSTANCE.isOnDonutSmp());
+            this.autoCollectLog.sync(UploadSession.INSTANCE.visit().number(), mayAutoCollect);
+            // Before the screen check: the chest a map was seen in may be closed by now.
+            if (mayAutoCollect) retryAutoCollect(mc);
 
             if (!(mc.currentScreen instanceof HandledScreen<?> screen)) {
                 this.alertLog.syncToken(null);
@@ -122,11 +118,6 @@ public final class MapTracker {
                 return;
             }
 
-            // Computed once per tick, not per slot, same as scopeAllowedThisTick
-            // above: the DonutSMP gate the locked project decision requires for
-            // auto-collection only, never for the tracked-id scan below.
-            boolean onDonutSmp = autoCollectEnabled && UploadSession.INSTANCE.isOnDonutSmp();
-
             boolean dirty = false;
             List<Slot> slots = screen.getScreenHandler().slots;
             for (int i = 0; i < slots.size(); i++) {
@@ -137,7 +128,7 @@ public final class MapTracker {
                 int mapId = component.id();
 
                 if (autoCollectEnabled) {
-                    maybeAutoCollect(mc, mapId, onDonutSmp);
+                    maybeAutoCollect(mc, mapId, mayAutoCollect);
                 }
 
                 if (!hasTrackedIds) continue;
@@ -189,45 +180,73 @@ public final class MapTracker {
     }
 
     /**
-     * Fires an auto-collection submission for one slot's map id, unless
-     * already ineligible (wrong scope, not on DonutSMP, or already submitted
-     * this session) or the upload session has no token yet. Marks the id
-     * submitted optimistically, before the response comes back: a slow or
-     * failed request must not be retried every subsequent tick while the
-     * container stays open.
+     * Whether auto-collection may send anything right now. The master switch for
+     * capturing counts too: joining with it off never opens a session, so
+     * switching it off later must stop this as well. Package-private for tests.
      */
-    private void maybeAutoCollect(MinecraftClient mc, int mapId, boolean onDonutSmp) {
-        if (!isAutoCollectEligible(mapId, onDonutSmp)) return;
+    static boolean mayAutoCollect(boolean trackingEnabled, boolean autoCollectEnabled,
+                                  boolean captureEnabled, boolean onDonutSmp) {
+        return trackingEnabled && autoCollectEnabled && captureEnabled && onDonutSmp;
+    }
 
+    /**
+     * Fires an auto-collection submission for one slot's map id, unless
+     * already ineligible (wrong scope, not allowed right now, or already
+     * submitted this session) or the upload session has no token yet. Marks the
+     * id submitted before the response comes back: a slow request must not be
+     * repeated every tick while the container stays open. Only AutoCollectLog
+     * decides on another try.
+     */
+    private void maybeAutoCollect(MinecraftClient mc, int mapId, boolean mayAutoCollect) {
+        if (!isAutoCollectEligible(mapId, mayAutoCollect)) return;
         String apiToken = UploadSession.INSTANCE.tokenOrNull();
         BackendClient client = UploadSession.INSTANCE.clientOrNull();
         if (apiToken == null || client == null) {
             DebugLog.tracking("auto-collect skipped for map " + mapId + ", no active session yet");
             return;
         }
+        if (this.autoCollectLog.claim(mapId, System.currentTimeMillis())) {
+            submitAutoCollect(mc, client, apiToken, mapId);
+        }
+    }
 
-        this.autoCollectedThisSession.add(mapId);
+    private void retryAutoCollect(MinecraftClient mc) {
+        String apiToken = UploadSession.INSTANCE.tokenOrNull();
+        BackendClient client = UploadSession.INSTANCE.clientOrNull();
+        if (apiToken == null || client == null) return;
+        Integer mapId = this.autoCollectLog.nextRetry(System.currentTimeMillis());
+        if (mapId != null) submitAutoCollect(mc, client, apiToken, mapId);
+    }
+
+    /** The upload of this map is confirmed. Client thread only, like everything here. */
+    public void onMapUploaded(int mapId) {
+        this.autoCollectLog.onUploaded(mapId, System.currentTimeMillis());
+    }
+
+    private void submitAutoCollect(MinecraftClient mc, BackendClient client, String apiToken, int mapId) {
+        int visit = UploadSession.INSTANCE.visit().number();
         DebugLog.tracking("auto-collect submitting map " + mapId);
-        client.submitCollectionEvent(apiToken, mapId).thenAccept(success -> {
-            if (success) {
-                mc.execute(() -> TrackingNotifier.autoCollected(mc, mapId));
+        client.submitCollectionEvent(apiToken, mapId).thenAccept(answer -> mc.execute(() -> {
+            this.autoCollectLog.onAnswer(visit, mapId, answer, System.currentTimeMillis());
+            if (answer.kind() == BackendClient.CollectAnswer.Kind.ADDED) {
+                TrackingNotifier.autoCollected(mc, mapId);
             } else {
-                DebugLog.tracking("auto-collect not accepted for map " + mapId);
+                DebugLog.tracking("auto-collect not accepted for map " + mapId + ": " + answer.kind());
             }
-        });
+        }));
     }
 
     /**
      * The Configs-free half of the auto-collect decision (scope + session
-     * dedup + the passed-in DonutSMP signal), split out the same way
+     * dedup + the passed-in mayAutoCollect signal), split out the same way
      * isHighlightEligible is split from shouldHighlight so it is unit
      * testable without a live Fabric Loader or UploadSession/Minecraft
      * instance. Package-private for tests.
      */
-    boolean isAutoCollectEligible(int mapId, boolean onDonutSmp) {
+    boolean isAutoCollectEligible(int mapId, boolean mayAutoCollect) {
         if (!this.scopeAllowedThisTick) return false;
-        if (!onDonutSmp) return false;
-        return !this.autoCollectedThisSession.contains(mapId);
+        if (!mayAutoCollect) return false;
+        return !this.autoCollectLog.knows(mapId);
     }
 
     /**
