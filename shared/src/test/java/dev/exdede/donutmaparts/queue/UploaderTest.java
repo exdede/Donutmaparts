@@ -94,7 +94,7 @@ class UploaderTest {
         flushAndWait();
         assertEquals(List.of(1, 2), requests.get(1));
         assertTrue(queue.unconfirmed().isEmpty());
-        assertTrue(cache.contains(UploadQueueTest.cap(1).hashHex()));
+        assertTrue(cache.contains(UploadQueueTest.cap(1).hashHex(), 1));
     }
 
     @Test
@@ -179,9 +179,9 @@ class UploaderTest {
         assertEquals(CaptureState.UPLOADED, queue.stateOf(1));
         assertEquals(CaptureState.DUPLICATE, queue.stateOf(2));
         assertEquals(CaptureState.BANNED, queue.stateOf(3));
-        assertTrue(cache.contains(UploadQueueTest.cap(3).hashHex()));
+        assertTrue(cache.contains(UploadQueueTest.cap(3).hashHex(), 3));
         assertEquals(List.of(1, 2), onWall);
-        assertFalse(cache.contains(UploadQueueTest.cap(4).hashHex()), "a rejected map was not sent");
+        assertFalse(cache.contains(UploadQueueTest.cap(4).hashHex(), 4), "a rejected map was not sent");
         assertTrue(queue.unconfirmed().isEmpty());
         now += 3_600_000;
         uploader.flushIfDue(1, 0);
@@ -211,7 +211,7 @@ class UploaderTest {
         now += 3_600_000;
         uploader.flushIfDue(1, 0);
         assertEquals(3, requests.size(), "not sent again in this launch");
-        assertFalse(cache.contains(UploadQueueTest.cap(1).hashHex()));
+        assertFalse(cache.contains(UploadQueueTest.cap(1).hashHex(), 1));
         assertEquals(List.of(), onWall);
     }
 }

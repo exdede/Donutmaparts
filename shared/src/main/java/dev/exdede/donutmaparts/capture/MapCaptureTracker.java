@@ -60,7 +60,7 @@ public final class MapCaptureTracker {
             if (queue.stateOf(mapId) != null) continue;
             String hash = PixelHasher.sha256Hex(p.pixels());
             DebugLog.hash("map " + mapId + " settled, hash " + hash.substring(0, 12));
-            if (sentCache.contains(hash)) {
+            if (sentCache.contains(hash, mapId)) {
                 queue.setDisplayState(mapId, CaptureState.DUPLICATE);
                 preQueueStates.put(mapId, CaptureState.DUPLICATE);
                 DebugLog.cache("map " + mapId + " already sent from this client, skipping");

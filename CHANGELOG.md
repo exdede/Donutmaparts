@@ -22,6 +22,10 @@
   that cannot be read is kept under another name.
 - Turning off **General > Enabled** while you play now also stops maps that are
   still waiting to upload, and auto collect. Before, that took a rejoin.
+- When you see another copy of a map you already sent, the mod now sends that
+  copy's map ID too. Before, the wall never learned it, so the copy had no wall
+  picture and pasting its ID found nothing. After this update your known maps
+  are sent once more.
 - After you link your account, auto collect also takes the maps you saw before
   linking, the next time you see them. Before, that took a game restart.
 - When linking fails because Mojang or the wall did not answer, the mod says so.

@@ -61,7 +61,7 @@ public final class Uploader {
                 for (var r : results) {
                     switch (r.status()) {
                         case "uploaded", "duplicate", "banned_content" -> {
-                            sentCache.add(hashFor(batch, r.mapId()));
+                            sentCache.add(hashFor(batch, r.mapId()), r.mapId());
                             if (r.status().equals("uploaded")) {
                                 uploaded++;
                             } else if (r.status().equals("duplicate")) {
