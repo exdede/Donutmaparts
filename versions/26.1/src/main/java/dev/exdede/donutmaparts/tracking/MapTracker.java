@@ -223,6 +223,11 @@ public final class MapTracker {
         this.autoCollectLog.onUploaded(mapId, System.currentTimeMillis());
     }
 
+    /** The player linked an account, so the wall takes their maps now. Client thread only. */
+    public void onLinked() {
+        this.autoCollectLog.onLinked();
+    }
+
     private void submitAutoCollect(Minecraft mc, BackendClient client, String apiToken, int mapId) {
         int visit = UploadSession.INSTANCE.visit().number();
         DebugLog.tracking("auto-collect submitting map " + mapId);

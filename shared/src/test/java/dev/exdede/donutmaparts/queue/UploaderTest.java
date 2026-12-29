@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -94,6 +95,17 @@ class UploaderTest {
         assertEquals(List.of(1, 2), requests.get(1));
         assertTrue(queue.unconfirmed().isEmpty());
         assertTrue(cache.contains(UploadQueueTest.cap(1).hashHex()));
+    }
+
+    @Test
+    void aCacheFileThatCannotBeWrittenDoesNotCutTheAnswerShort() throws Exception {
+        cache = new SentHashCache(Files.createDirectory(dir.resolve("blocked")));
+        List<Integer> counted = Collections.synchronizedList(new ArrayList<>());
+        uploader = new Uploader(queue, cache, () -> target, counted::add, onWall::add, filed::release, m -> { });
+        for (int id = 1; id <= 3; id++) queue.enqueue(UploadQueueTest.cap(id));
+        flushAndWait();
+        assertEquals(List.of(1, 2, 3), onWall, "auto collect hears about every one of them");
+        assertEquals(List.of(3), counted);
     }
 
     @Test

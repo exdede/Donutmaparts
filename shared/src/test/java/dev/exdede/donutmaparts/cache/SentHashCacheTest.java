@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,5 +47,29 @@ class SentHashCacheTest {
         cache.add(null);
         cache.add("zz");
         assertEquals(0, cache.size());
+    }
+
+    /** A file with a few broken bytes used to throw while the game was starting, which stopped the game. */
+    @Test
+    void aDamagedFileKeepsItsGoodLines(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("sent_hashes.txt");
+        Files.writeString(file, H1 + "\n");
+        Files.write(file, new byte[] {(byte) 0xFF, (byte) 0xC3, 0, 0, '\n'}, StandardOpenOption.APPEND);
+        Files.writeString(file, H2 + "\n", StandardOpenOption.APPEND);
+        SentHashCache cache = new SentHashCache(file);
+        assertTrue(cache.contains(H1));
+        assertTrue(cache.contains(H2));
+        assertEquals(2, cache.size());
+    }
+
+    @Test
+    void aFileThatCannotBeWrittenStillCountsForThisLaunch(@TempDir Path dir) throws Exception {
+        // A folder in its place: writing fails on every system.
+        Path file = Files.createDirectory(dir.resolve("sent_hashes.txt"));
+        SentHashCache cache = new SentHashCache(file);
+        cache.add(H1);
+        cache.add(H2);
+        assertTrue(cache.contains(H1));
+        assertTrue(cache.contains(H2));
     }
 }

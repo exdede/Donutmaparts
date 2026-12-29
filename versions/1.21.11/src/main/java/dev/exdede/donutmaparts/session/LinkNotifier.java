@@ -5,12 +5,10 @@ import net.minecraft.client.toast.SystemToast;
 import net.minecraft.text.Text;
 
 /**
- * Toasts for the account-link flow. Deliberately never says *why* a link
- * attempt failed -- an expired code, an already-used code and a malformed
- * code all resolve to the same false from BackendClient.submitLinkCode, so
- * showing a specific reason here would imply a distinction the backend
- * itself refuses to make (anti-enumeration posture, same as the site's
- * login flow).
+ * Toasts for the account-link flow. Deliberately never says *why* a code was
+ * refused -- an expired, an already-used and a malformed code all get the same
+ * answer from the backend (anti-enumeration posture, same as the site's login
+ * flow). A failure that has nothing to do with the code does say what to do.
  */
 public final class LinkNotifier {
     private LinkNotifier() {}
@@ -31,6 +29,26 @@ public final class LinkNotifier {
             new SystemToast.Type(5000L),
             Text.literal("Link failed"),
             Text.literal("Invalid or expired code, try again"));
+    }
+
+    /** Mojang did not confirm the login this session runs on, so another code would fail too. */
+    public static void rejoinFirst(MinecraftClient mc) {
+        if (mc == null) return;
+        SystemToast.show(
+            mc.getToastManager(),
+            new SystemToast.Type(5000L),
+            Text.literal("Rejoin DonutSMP, then try again"),
+            Text.literal("Mojang did not confirm your login this time"));
+    }
+
+    /** The wall or Mojang could not be asked. That says nothing about the code. */
+    public static void tryLater(MinecraftClient mc) {
+        if (mc == null) return;
+        SystemToast.show(
+            mc.getToastManager(),
+            new SystemToast.Type(5000L),
+            Text.literal("Not linked yet"),
+            Text.literal("Try the same code again in a minute"));
     }
 
     /** Shown instead of opening a blank entry dialog when there is no active session yet. */

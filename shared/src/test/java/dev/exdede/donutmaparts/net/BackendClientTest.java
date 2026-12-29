@@ -3,6 +3,7 @@ package dev.exdede.donutmaparts.net;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
+import dev.exdede.donutmaparts.net.BackendClient.LinkAnswer;
 import dev.exdede.donutmaparts.queue.MapCapture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -206,23 +207,38 @@ class BackendClientTest {
     void submitLinkCodeSendsBearerTokenAndCodeAndResolvesTrueOn200() throws Exception {
         respondWith("/api/mod/link", "{\"ok\":true,\"display_name\":\"ExDeDe\"}");
         BackendClient client = new BackendClient(baseUrl);
-        boolean ok = client.submitLinkCode("c".repeat(64), "A1B2C3D4").get();
-        assertTrue(ok);
+        assertEquals(LinkAnswer.LINKED, client.submitLinkCode("c".repeat(64), "A1B2C3D4").get());
         assertEquals("Bearer " + "c".repeat(64), lastAuth.get());
         assertEquals("A1B2C3D4", lastBody.get().get("code").getAsString());
     }
 
-    @Test
-    void submitLinkCodeResolvesFalseOnNon200InsteadOfThrowing() throws Exception {
-        // 400 (invalid/expired), 409 (already verified) and 502 (Mojang lookup
-        // failed) are all expected, silent-skip outcomes for this feature, not
-        // errors.
+    private LinkAnswer linkAnswerFor(int status) throws Exception {
         server.createContext("/api/mod/link", ex -> {
-            ex.sendResponseHeaders(400, -1);
+            ex.sendResponseHeaders(status, -1);
             ex.close();
         });
-        BackendClient client = new BackendClient(baseUrl);
-        boolean ok = client.submitLinkCode("c".repeat(64), "A1B2C3D4").get();
-        assertFalse(ok);
+        LinkAnswer answer = new BackendClient(baseUrl).submitLinkCode("c".repeat(64), "A1B2C3D4").get();
+        server.removeContext("/api/mod/link");
+        return answer;
+    }
+
+    @Test
+    void aCodeTheWallDoesNotTakeIsRefusedWithoutAReason() throws Exception {
+        // 400 (invalid, expired or used code) and 409 (already linked).
+        for (int status : new int[] {400, 409}) assertEquals(LinkAnswer.REFUSED, linkAnswerFor(status));
+    }
+
+    @Test
+    void aLoginMojangDidNotConfirmNeedsARejoinNotAnotherCode() throws Exception {
+        assertEquals(LinkAnswer.REJOIN, linkAnswerFor(403));
+    }
+
+    @Test
+    void aBusyWallOrMojangBeingDownDoesNotBlameTheCode() throws Exception {
+        // 502 is the wall not reaching Mojang. The code is still good after all of these.
+        for (int status : new int[] {429, 500, 502, 503}) assertEquals(LinkAnswer.TRY_LATER, linkAnswerFor(status));
+        String gone = baseUrl;
+        server.stop(0);
+        assertEquals(LinkAnswer.TRY_LATER, new BackendClient(gone).submitLinkCode("c".repeat(64), "A1B2C3D4").get());
     }
 }

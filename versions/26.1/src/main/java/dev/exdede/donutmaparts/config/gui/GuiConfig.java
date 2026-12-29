@@ -10,6 +10,7 @@ import dev.exdede.donutmaparts.net.LinkCodes;
 import dev.exdede.donutmaparts.preview.RemotePreviewClient;
 import dev.exdede.donutmaparts.session.LinkNotifier;
 import dev.exdede.donutmaparts.session.UploadSession;
+import dev.exdede.donutmaparts.tracking.MapTracker;
 import dev.exdede.donutmaparts.tracking.TrackedGroups;
 import dev.exdede.donutmaparts.tracking.TrackedIds;
 import fi.dy.masa.malilib.gui.GuiBase;
@@ -251,7 +252,7 @@ public class GuiConfig extends GuiConfigsBase {
      * immediately -- submitLinkCode is a genuine network round trip, and
      * malilib's IStringConsumerFeedback callback is synchronous, so unlike
      * onIdsEntered above there is nothing to wait on here. The outcome
-     * (linked or not, never which reason) arrives later as a toast, the
+     * (linked or not, never why a code was refused) arrives later as a toast, the
      * same fire-and-forget-then-toast shape MapTracker.maybeAutoCollect
      * uses for auto-collection submissions. Returning false only for an
      * obviously malformed code keeps the dialog open so the player can fix
@@ -264,9 +265,16 @@ public class GuiConfig extends GuiConfigsBase {
             return false;
         }
 
-        client.submitLinkCode(apiToken, code).thenAccept(success -> mc.execute(() -> {
-            if (success) LinkNotifier.linked(mc);
-            else LinkNotifier.linkFailed(mc);
+        client.submitLinkCode(apiToken, code).thenAccept(answer -> mc.execute(() -> {
+            switch (answer) {
+                case LINKED -> {
+                    if (MapTracker.INSTANCE != null) MapTracker.INSTANCE.onLinked();
+                    LinkNotifier.linked(mc);
+                }
+                case REJOIN -> LinkNotifier.rejoinFirst(mc);
+                case TRY_LATER -> LinkNotifier.tryLater(mc);
+                case REFUSED -> LinkNotifier.linkFailed(mc);
+            }
         }));
         return true;
     }

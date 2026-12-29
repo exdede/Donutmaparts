@@ -183,4 +183,17 @@ class AutoCollectLogTest {
         log.onUploaded(2, now);
         assertEquals(List.of(), sentWithin(3_600_000));
     }
+
+    /** The wall refuses every map of a player who has not linked an account yet. */
+    @Test
+    void linkingTheAccountGivesRefusedMapsAnotherTry() {
+        for (int id = 1; id <= 3; id++) assertTrue(log.claim(id, now));
+        log.onAnswer(1, 1, REFUSED, now);
+        log.onAnswer(1, 2, ADDED, now);
+        log.onLinked();
+        assertFalse(log.knows(1), "sent again when it is seen again");
+        assertTrue(log.knows(2), "already in the collection");
+        assertTrue(log.knows(3), "still being asked for");
+        assertEquals(List.of(), sentWithin(3_600_000));
+    }
 }

@@ -37,6 +37,8 @@ final class AutoCollectLog {
     private final Set<Integer> parked = new HashSet<>();
     /** Uploaded while the request for them was still in flight. */
     private final Set<Integer> uploadedMeanwhile = new HashSet<>();
+    /** Not asked for again, unless the player links an account. */
+    private final Set<Integer> refused = new HashSet<>();
     private long pausedUntilMillis;
     private long lastRetryMillis;
     private int visit;
@@ -101,6 +103,7 @@ final class AutoCollectLog {
         if (answer.kind() == CollectAnswer.Kind.ADDED || answer.kind() == CollectAnswer.Kind.REFUSED) {
             retries.remove(mapId);
             parked.remove(mapId);
+            if (answer.kind() == CollectAnswer.Kind.REFUSED) refused.add(mapId);
             return;
         }
         if (visitNumber != visit || !allowed) {
@@ -133,6 +136,12 @@ final class AutoCollectLog {
         } else if (parked.contains(mapId)) {
             waitUntil(mapId, nowMillis);
         }
+    }
+
+    /** The wall refuses every map until the account is linked. Those are asked for again when they are seen again. */
+    void onLinked() {
+        for (int mapId : refused) forget(mapId);
+        refused.clear();
     }
 
     /** Without room the map is parked, not forgotten: it may still be on screen and would go out again next tick. */

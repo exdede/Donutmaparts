@@ -238,16 +238,22 @@ public class BackendClient {
         });
     }
 
-    /**
-     * Submits the account link code the player typed in. 400 (invalid/expired code), 409
-     * (already verified), 502 (Mojang lookup failed) and any other non-200
-     * are all expected, silent-skip outcomes here, not errors -- the
-     * backend deliberately never distinguishes why a code failed
-     * (anti-enumeration, same posture as the site's login flow), so this
-     * resolves false for all of them instead of propagating send()'s
-     * IllegalStateException.
-     */
-    public CompletableFuture<Boolean> submitLinkCode(String apiToken, String code) {
+    /** How the wall answered an account link code. */
+    public enum LinkAnswer {
+        LINKED,
+        /** Mojang did not confirm this login, so no code can work before the next join (403). */
+        REJOIN,
+        /** Busy, broken, not reachable, or Mojang was. Says nothing about the code. */
+        TRY_LATER,
+        /**
+         * Invalid, expired or used code (400), or already linked (409). The wall
+         * does not say which on purpose, so nobody can probe codes.
+         */
+        REFUSED
+    }
+
+    /** Submits the account link code the player typed in. Never fails. */
+    public CompletableFuture<LinkAnswer> submitLinkCode(String apiToken, String code) {
         JsonObject body = new JsonObject();
         body.addProperty("code", code);
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/api/mod/link"))
@@ -256,9 +262,14 @@ public class BackendClient {
             .header("Authorization", "Bearer " + apiToken)
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build();
-        return send(req)
-            .thenApply(json -> true)
-            .exceptionally(e -> false);
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).handle((resp, failure) -> {
+            if (failure != null) return LinkAnswer.TRY_LATER;
+            int status = resp.statusCode();
+            return status == 200 ? LinkAnswer.LINKED
+                : status == 403 ? LinkAnswer.REJOIN
+                : status == 429 || status >= 500 ? LinkAnswer.TRY_LATER
+                : LinkAnswer.REFUSED;
+        });
     }
 
     private CompletableFuture<JsonObject> send(HttpRequest req) {

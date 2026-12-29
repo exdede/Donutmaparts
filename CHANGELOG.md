@@ -22,6 +22,12 @@
   that cannot be read is kept under another name.
 - Turning off **General > Enabled** while you play now also stops maps that are
   still waiting to upload, and auto collect. Before, that took a rejoin.
+- After you link your account, auto collect also takes the maps you saw before
+  linking, the next time you see them. Before, that took a game restart.
+- When linking fails because Mojang or the wall did not answer, the mod says so.
+  Before, it always blamed the code.
+- A damaged `sent_hashes.txt` in the mod's config folder no longer stops the
+  game from starting.
 
 ## 0.6.0
 
